@@ -90,6 +90,24 @@
   .sauve { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   .danger { color: var(--rouge); }
   details > summary { cursor: pointer; }
+  /* Croissance (courbes OMS) et résumé pour le pédiatre */
+  .croiss-svg { width: 100%; height: auto; display: block; margin-bottom: 6px; }
+  .croiss-svg .g { stroke: var(--bord); } .croiss-svg text { fill: var(--doux); font-size: 12px; }
+  .croiss-svg .bande { fill: rgba(74, 222, 128, .15); } .croiss-svg .med { fill: none; stroke: var(--vert); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .croiss-svg .lig { fill: none; stroke: var(--rose); stroke-width: 2.5; } .croiss-svg circle { fill: var(--rose); stroke: var(--carte); stroke-width: 2; }
+  .croiss-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .croiss-form .plein { grid-column: 1 / -1; }
+  select { font: inherit; color: var(--texte); background: #0d1117; border: 1px solid var(--bord); border-radius: 10px; padding: 8px; width: 100%; }
+  .mesures td, .mesures th, .res td, .res th { text-align: left; vertical-align: top; }
+  .mesures small, .res small { display: block; font-size: .75rem; }
+  .hors { color: var(--orange) !important; }
+  .res { table-layout: auto; }
+  .boutons2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+  @media print {
+    body { background: #fff; color: #000; padding: 0; } .carte { background: #fff; border: 0; padding: 0; }
+    .pas-imprimer { display: none !important; } .info, small, thead th, tbody th { color: #444 !important; }
+    th, td { border-top-color: #bbb; }
+  }
 </style>
 </head>
 <body>
@@ -267,11 +285,116 @@ function stats() { // jours complets seulement : pas aujourd'hui, et à partir d
   return cols;
 }
 
+// ---------- Croissance : courbes OMS (Child Growth Standards 0-24 mois, L, M, S par mois ; fichiers WHO publiés par le CDC) ----------
+const OMS = {
+  f: { poids: [[0.3809,3.2322,0.14171],[0.1714,4.1873,0.13724],[0.0962,5.1282,0.13],[0.0402,5.8458,0.12619],[-0.005,6.4237,0.12402],[-0.043,6.8985,0.12274],[-0.0756,7.297,0.12204],[-0.1039,7.6422,0.12178],[-0.1288,7.9487,0.12181],[-0.1507,8.2254,0.12199],[-0.17,8.48,0.12223],[-0.1872,8.7192,0.12247],[-0.2024,8.9481,0.12268],[-0.2158,9.1699,0.12283],[-0.2278,9.387,0.12294],[-0.2384,9.6008,0.12299],[-0.2478,9.8124,0.12303],[-0.2562,10.0226,0.12306],[-0.2637,10.2315,0.12309],[-0.2703,10.4393,0.12315],[-0.2762,10.6464,0.12323],[-0.2815,10.8534,0.12335],[-0.2862,11.0608,0.1235],[-0.2903,11.2688,0.12369],[-0.2941,11.4775,0.1239]],
+       taille: [[1,49.1477,0.0379],[1,53.6872,0.0364],[1,57.0673,0.03568],[1,59.8029,0.0352],[1,62.0899,0.03486],[1,64.0301,0.03463],[1,65.7311,0.03448],[1,67.2873,0.03441],[1,68.7498,0.0344],[1,70.1435,0.03444],[1,71.4818,0.03452],[1,72.771,0.03464],[1,74.015,0.03479],[1,75.2176,0.03496],[1,76.3817,0.03514],[1,77.5099,0.03534],[1,78.6055,0.03555],[1,79.671,0.03576],[1,80.7079,0.03598],[1,81.7182,0.0362],[1,82.7036,0.03643],[1,83.6654,0.03666],[1,84.604,0.03688],[1,85.5202,0.03711],[1,86.4153,0.03734]],
+       pc: [[1,33.8787,0.03496],[1,36.5463,0.0321],[1,38.2521,0.03168],[1,39.5328,0.0314],[1,40.5817,0.03119],[1,41.459,0.03102],[1,42.1995,0.03087],[1,42.829,0.03075],[1,43.3671,0.03063],[1,43.83,0.03053],[1,44.2319,0.03044],[1,44.5844,0.03035],[1,44.8965,0.03027],[1,45.1752,0.03019],[1,45.4265,0.03012],[1,45.6551,0.03006],[1,45.865,0.02999],[1,46.0598,0.02993],[1,46.2424,0.02987],[1,46.4152,0.02982],[1,46.5801,0.02977],[1,46.7384,0.02972],[1,46.8913,0.02967],[1,47.0391,0.02962],[1,47.1822,0.02957]] },
+  g: { poids: [[0.3487,3.3464,0.14602],[0.2297,4.4709,0.13395],[0.197,5.5675,0.12385],[0.1738,6.3762,0.11727],[0.1553,7.0023,0.11316],[0.1395,7.5105,0.1108],[0.1257,7.934,0.10958],[0.1134,8.297,0.10902],[0.1021,8.6151,0.10882],[0.0917,8.9014,0.10881],[0.082,9.1649,0.10891],[0.073,9.4122,0.10906],[0.0644,9.6479,0.10925],[0.0563,9.8749,0.10949],[0.0487,10.0953,0.10976],[0.0413,10.3108,0.11007],[0.0343,10.5228,0.11041],[0.0275,10.7319,0.11079],[0.0211,10.9385,0.11119],[0.0148,11.143,0.11164],[0.0087,11.3462,0.11211],[0.0029,11.5486,0.11261],[-0.0028,11.7504,0.11314],[-0.0083,11.9514,0.11369],[-0.0137,12.1515,0.11426]],
+       taille: [[1,49.8842,0.03795],[1,54.7244,0.03557],[1,58.4249,0.03424],[1,61.4292,0.03328],[1,63.886,0.03257],[1,65.9026,0.03204],[1,67.6236,0.03165],[1,69.1645,0.03139],[1,70.5994,0.03124],[1,71.9687,0.03117],[1,73.2812,0.03118],[1,74.5388,0.03125],[1,75.7488,0.03137],[1,76.9186,0.03154],[1,78.0497,0.03174],[1,79.1458,0.03197],[1,80.2113,0.03222],[1,81.2487,0.0325],[1,82.2587,0.03279],[1,83.2418,0.0331],[1,84.1996,0.03342],[1,85.1348,0.03376],[1,86.0477,0.0341],[1,86.941,0.03445],[1,87.8161,0.03479]],
+       pc: [[1,34.4618,0.03686],[1,37.2759,0.03133],[1,39.1285,0.02997],[1,40.5135,0.02918],[1,41.6317,0.02868],[1,42.5576,0.02837],[1,43.3306,0.02817],[1,43.9803,0.02804],[1,44.53,0.02796],[1,44.9998,0.02792],[1,45.4051,0.0279],[1,45.7573,0.02789],[1,46.0661,0.02789],[1,46.3395,0.02789],[1,46.5844,0.02791],[1,46.806,0.02792],[1,47.0088,0.02795],[1,47.1962,0.02797],[1,47.3711,0.028],[1,47.5357,0.02803],[1,47.6919,0.02806],[1,47.8408,0.0281],[1,47.9833,0.02813],[1,48.1201,0.02817],[1,48.2515,0.02821]] },
+};
+const MESURES = [["poids", "Poids", "kg", 0.5, 30], ["taille", "Taille", "cm", 30, 130], ["pc", "Tour de tête", "cm", 20, 60]];
+function lms(sexe, q, m) { // interpolation entre deux mois de la table
+  const t = OMS[sexe][q]; if (!(m >= 0 && m <= t.length - 1)) return null;
+  const i = Math.min(Math.floor(m), t.length - 2), f = m - i; return t[i].map((a, k) => a + (t[i + 1][k] - a) * f);
+}
+const omsVal = ([L, M, S], z) => Math.abs(L) < 1e-9 ? M * Math.exp(S * z) : M * Math.pow(1 + L * S * z, 1 / L);
+const omsZ = ([L, M, S], x) => Math.abs(L) < 1e-9 ? Math.log(x / M) / S : (Math.pow(x / M, L) - 1) / (L * S);
+function erf(x) { // Abramowitz-Stegun 7.1.26 (précision 1e-7, largement assez pour un percentile)
+  const s = x < 0 ? -1 : 1; x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x);
+  return s * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x));
+}
+function position(z) {
+  if (z === null) return "";
+  if (z < -2) return "sous la zone habituelle"; if (z > 2) return "au-dessus de la zone habituelle";
+  return Math.min(99, Math.max(1, Math.round(50 * (1 + erf(z / Math.SQRT2))))) + "e percentile";
+}
+const virg = v => String(v).replace(".", ",");
+const dateFr = d => { const x = new Date(d + "T12:00"); return x.getDate() + "/" + String(x.getMonth() + 1).padStart(2, "0") + "/" + x.getFullYear(); };
+function lignesMesures() { // de la plus ancienne à la plus récente, avec âge en mois et position OMS
+  const r = D.reglages, n = new Date(r.naissance + "T12:00").getTime();
+  return (D.mesures || []).slice().sort((a, b) => a.d < b.d ? -1 : 1).map(m => {
+    const mois = (new Date(m.d + "T12:00").getTime() - n) / J / 30.4375, l = { m, mois };
+    for (const [q] of MESURES) if (typeof m[q] === "number") {
+      const p = r.sexe ? lms(r.sexe, q, mois) : null, z = p ? omsZ(p, m[q]) : null;
+      l[q] = { v: virg(m[q]), x: m[q], z, pos: position(z), hors: z !== null && Math.abs(z) > 2 };
+    }
+    return l;
+  });
+}
+function courbe(q, nom, unite, lignes) {
+  const sexe = D.reglages.sexe, pts = lignes.filter(l => l[q] && l.mois >= 0 && l.mois <= 24);
+  if (!sexe || !pts.length) return "";
+  const L = 360, Hh = 240, g = 40, d = 12, hh = 12, bb = 30;
+  const ageMois = (Date.now() - new Date(D.reglages.naissance + "T12:00").getTime()) / J / 30.4375;
+  const xmax = Math.min(24, Math.max(6, Math.ceil(Math.max(ageMois, pts[pts.length - 1].mois)) + 1));
+  let lo = Math.min(omsVal(lms(sexe, q, 0), -2.5), ...pts.map(l => l[q].x)), hi = Math.max(omsVal(lms(sexe, q, xmax), 2.5), ...pts.map(l => l[q].x));
+  const pas = hi - lo <= 12 ? 1 : hi - lo <= 24 ? 2 : 5; lo = Math.floor(lo / pas) * pas; hi = Math.ceil(hi / pas) * pas;
+  const X = m => (g + (L - g - d) * m / xmax).toFixed(1), Y = v => (hh + (Hh - hh - bb) * (1 - (v - lo) / (hi - lo))).toFixed(1);
+  const ages = []; for (let a = 0; a <= xmax; a += 0.5) ages.push(a);
+  const trace = z => ages.map(a => X(a) + "," + Y(omsVal(lms(sexe, q, a), z)));
+  let s = `<h2 style="margin-top:12px">${nom} <small>(${unite}, selon l'âge en mois)</small></h2><svg class="croiss-svg" viewBox="0 0 ${L} ${Hh}" role="img" aria-label="Courbe OMS : ${nom}">`;
+  for (let v = lo; v <= hi; v += pas) s += `<line class="g" x1="${g}" x2="${L - d}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${g - 5}" y="${+Y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (let a = 0; a <= xmax; a += xmax <= 12 ? 1 : 3) s += `<text x="${X(a)}" y="${Hh - 10}" text-anchor="middle">${a}</text>`;
+  s += `<polygon class="bande" points="${trace(2).concat(trace(-2).reverse()).join(" ")}"/><polyline class="med" points="${trace(0).join(" ")}"/>`;
+  if (pts.length > 1) s += `<polyline class="lig" points="${pts.map(l => X(l.mois) + "," + Y(l[q].x)).join(" ")}"/>`;
+  return s + pts.map(l => `<circle cx="${X(l.mois)}" cy="${Y(l[q].x)}" r="5"><title>${l[q].v} ${unite} · ${l[q].pos}</title></circle>`).join("") + "</svg>";
+}
+function croissance() {
+  const r = D.reglages, lignes = lignesMesures(), auj = isoLocal(Date.now()).slice(0, 10);
+  const svg = MESURES.map(([q, nom, u]) => courbe(q, nom, u, lignes)).join("");
+  return `<section class="carte" id="croissance"><h2>📏 Croissance</h2>
+    <button data-act="resume" style="width:100%;margin-bottom:6px">📄 Résumé pour le pédiatre</button>
+    ${svg}${svg ? `<p class="info">Bande claire : zone habituelle de l'OMS (entre −2 et +2 écarts-types) ; pointillé : la moyenne. Repère, pas un avis médical.</p>` : ""}
+    <form id="mesure" class="croiss-form">
+      ${r.sexe ? "" : `<label class="plein">Courbes OMS pour<select name="sexe" required><option value="">choisir…</option><option value="f">une fille</option><option value="g">un garçon</option></select></label>`}
+      <label class="plein">Date<input type="date" name="d" value="${auj}" max="${auj}" required></label>
+      <label>Poids (kg)<input name="poids" inputmode="decimal" placeholder="6,85" autocomplete="off"></label>
+      <label>Taille (cm)<input name="taille" inputmode="decimal" placeholder="65,5" autocomplete="off"></label>
+      <label class="plein">Tour de tête (cm)<input name="pc" inputmode="decimal" placeholder="42" autocomplete="off"></label>
+      <button class="plein">Ajouter la mesure</button></form>
+    ${lignes.length ? `<table class="mesures"><thead><tr><th>Date</th>${MESURES.map(([, nom]) => `<th>${nom}</th>`).join("")}<th style="width:48px"></th></tr></thead><tbody>
+      ${lignes.slice().reverse().map(l => `<tr><td>${dateFr(l.m.d)}</td>${MESURES.map(([q, , u]) => `<td>${l[q] ? `<b>${l[q].v}</b> ${u}<small class="${l[q].hors ? "hors" : ""}">${l[q].pos}</small>` : "–"}</td>`).join("")}
+        <td><button class="rond x" data-suppr-mesure="${l.m.id}" aria-label="Effacer cette mesure">✕</button></td></tr>`).join("")}</tbody></table>`
+      : `<p class="info">Recopie les mesures du carnet de santé (les champs vides sont ignorés ; poids en kg ou en grammes).</p>`}
+  </section>`;
+}
+function resume() { // page à montrer ou imprimer chez le pédiatre
+  const r = D.reglages, a = age(), lignes = lignesMesures(), { finis } = sessions(), auj = minuit(Date.now());
+  const derniere = q => lignes.filter(l => l[q]).pop();
+  const jours = [];
+  for (let k = 1; k <= 7; k++) {
+    const de = auj - k * J, a_ = de + J, bibs = D.evts.filter(e => e.type === "biberon" && e.t >= de && e.t < a_);
+    const ds = finis.filter(s => s.debut >= de && s.debut < a_ && s.min <= OUBLI / MIN), nuit = ds.filter(s => estNuit(s.debut)), sies = ds.filter(s => !estNuit(s.debut));
+    const tot = l => l.reduce((s, x) => s + x.min, 0);
+    jours.push(`<tr><td>${JOURS[new Date(de).getDay()]}. ${new Date(de).getDate()}/${String(new Date(de).getMonth() + 1).padStart(2, "0")}</td>
+      <td>${bibs.length ? bibs.reduce((s, e) => s + (e.ml || 0), 0) + " ml" : "–"}</td><td>${bibs.length || "–"}</td>
+      <td>${nuit.length ? duree(tot(nuit)) : "–"}</td><td>${sies.length ? sies.length + " · " + duree(tot(sies)) : "–"}</td></tr>`);
+  }
+  const s7 = (stats() || [])[0];
+  return `<section class="carte">
+    <div class="boutons2 pas-imprimer"><button data-act="retour">← Retour</button><button data-act="imprimer">🖨️ Imprimer</button></div>
+    <h1>📄 ${esc(r.prenom || "Bébé")} <small>${esc(a.texte)}</small></h1>
+    <p class="info">Né(e) le ${dateFr(r.naissance)} · résumé du ${dateFr(isoLocal(Date.now()).slice(0, 10))}, d'après le suivi noté à la maison.</p>
+    <h2 style="margin-top:14px">📏 Dernières mesures</h2>
+    ${MESURES.some(([q]) => derniere(q)) ? `<table class="res"><tbody>${MESURES.map(([q, nom, u]) => { const l = derniere(q); return l ? `<tr><th>${nom}</th><td><b>${l[q].v} ${u}</b> le ${dateFr(l.m.d)}</td><td>${l[q].pos}</td></tr>` : ""; }).join("")}</tbody></table>
+      <p class="info">Position sur les courbes OMS (${r.sexe === "g" ? "garçons" : "filles"}) ; zone habituelle = entre −2 et +2 écarts-types.</p>` : `<p class="info">Aucune mesure notée.</p>`}
+    <h2 style="margin-top:14px">📅 Les 7 derniers jours</h2>
+    <table class="res"><thead><tr><th>Jour</th><th>Lait</th><th>Bib.</th><th>Nuit</th><th>Siestes</th></tr></thead><tbody>${jours.join("")}</tbody></table>
+    <h2 style="margin-top:14px">📊 Moyennes sur 7 jours</h2>
+    ${s7 && s7.nbj ? `<p>🍼 <b>${s7.ml}</b> par jour, ${s7.nb} biberons de ${s7.parBib} en moyenne.<br>😴 <b>${s7.som}</b> de sommeil par jour : nuit ${s7.nuit}, siestes ${s7.sies} (${s7.nbS} par jour).</p>
+      <p class="info">Sur ${s7.nbj} jour${s7.nbj > 1 ? "s" : ""} complet${s7.nbj > 1 ? "s" : ""}. Un oubli de noter fait baisser les chiffres.</p>` : `<p class="info">Pas encore de journée complète.</p>`}
+  </section>`;
+}
+
 // ---------- Affichage ----------
 let edition = null; // id de la ligne du journal ouverte en correction
+let vueResume = false;
 function dessiner() {
   const app = document.getElementById("app");
   if (!D.reglages) { app.innerHTML = accueil(); return; }
+  if (vueResume) { app.innerHTML = resume(); return; }
   const P = prevision(), a = age(), fr = frise(7), now = Date.now(), r = D.reglages;
   const vol = []; for (let v = Math.max(30, P.p.vmin - 60); v <= P.p.vmax + 30 && vol.length < 7; v += 30) vol.push(v);
   const dernier = D.evts.filter(e => e.type === "biberon").pop();
@@ -317,6 +440,7 @@ function dessiner() {
     ${fr.map(j => `<div class="frise-l"><span class="j">${j.nom}</span><div class="barre">${j.blocs.map(b => `<i class="${b.nuit ? "n" : "s"}" style="left:${b.g}%;width:${b.l}%"></i>`).join("")}${j.bibs.map(g => `<i class="b" style="left:${g}%"></i>`).join("")}${j.maint !== null ? `<i class="m" style="left:${j.maint}%"></i>` : ""}</div><span class="tot"><b>${j.ml} ml</b><small>${j.sommeil}</small></span></div>`).join("")}
   </section>` : ""}
   ${tableau()}
+  ${croissance()}
   ${reglages(r)}`;
   app.innerHTML = h;
   tic();
@@ -359,6 +483,7 @@ function reglages(r) {
   return `<section class="carte"><details><summary><b>⚙️ Réglages et sauvegarde</b></summary>
     <form id="regl"><label>Prénom<input name="prenom" value="${esc(r.prenom || "")}" maxlength="30"></label>
       <label>Date de naissance<input type="date" name="naissance" value="${esc(r.naissance || "")}" required></label>
+      <label>Courbes de croissance<select name="sexe"><option value="">–</option><option value="f"${r.sexe === "f" ? " selected" : ""}>fille</option><option value="g"${r.sexe === "g" ? " selected" : ""}>garçon</option></select></label>
       <label>Coucher visé<input type="time" name="coucher" value="${esc(r.coucher)}"></label>
       <label>Réveil du matin visé<input type="time" name="lever" value="${esc(r.lever)}"></label>
       <button>Enregistrer</button></form>
@@ -424,6 +549,14 @@ document.addEventListener("click", ev => {
     const f = new File([JSON.stringify(D)], nom, { type: "application/json" });
     if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = nom; a.click(); }
+  } else if (b.dataset.supprMesure) {
+    if (!confirm("Effacer cette mesure ?")) return;
+    D.mesures = (D.mesures || []).filter(m => m.id !== Number(b.dataset.supprMesure)); sauver(); dessiner();
+  } else if (b.dataset.act === "resume" || b.dataset.act === "retour") {
+    vueResume = b.dataset.act === "resume"; dessiner(); window.scrollTo(0, 0);
+    if (!vueResume) { const c = document.getElementById("croissance"); if (c) c.scrollIntoView(); }
+  } else if (b.dataset.act === "imprimer") {
+    window.print();
   } else if (b.dataset.act === "vider") {
     if (confirm("Tout effacer dans ce téléphone ? (fais une sauvegarde avant)") && confirm("Sûr ? Ça ne se rattrape pas.")) { D = { reglages: null, evts: [] }; sauver(); dessiner(); }
   }
@@ -431,8 +564,23 @@ document.addEventListener("click", ev => {
 document.addEventListener("submit", ev => {
   ev.preventDefault(); const f = ev.target, v = n => f.elements[n] && f.elements[n].value;
   if (f.id === "regl") {
-    D.reglages = { prenom: v("prenom").trim(), naissance: v("naissance"), coucher: v("coucher") || "20:15", lever: v("lever") || "07:00" };
+    D.reglages = { prenom: v("prenom").trim(), naissance: v("naissance"), coucher: v("coucher") || "20:15", lever: v("lever") || "07:00",
+      sexe: f.elements.sexe ? v("sexe") : (D.reglages && D.reglages.sexe) || "" };
     sauver(); dessiner(); return;
+  }
+  if (f.id === "mesure") {
+    if (!v("d") || v("d") > isoLocal(Date.now()).slice(0, 10)) { alert("Date invalide."); return; }
+    const m = { id: Date.now(), d: v("d") };
+    for (const [q, , , bas, haut] of MESURES) {
+      let x = parseFloat(String(v(q) || "").replace(",", "."));
+      if (q === "poids" && x > 100) x /= 1000; // tapé en grammes (6850) : 6,85 kg
+      if (x >= bas && x <= haut) m[q] = Math.round(x * (q === "poids" ? 1000 : 10)) / (q === "poids" ? 1000 : 10);
+    }
+    if (!MESURES.some(([q]) => q in m)) { alert("Indique au moins un poids, une taille ou un tour de tête."); return; }
+    if (f.elements.sexe) D.reglages.sexe = v("sexe");
+    D.mesures = (D.mesures || []).concat([m]); sauver(); dessiner();
+    const c = document.getElementById("croissance"); if (c) c.scrollIntoView();
+    return;
   }
   const a = new Date(v("a")).getTime(); if (isNaN(a) || a > Date.now() + MIN) { alert("Heure invalide."); return; }
   if (f.dataset.editDodo) {
@@ -451,10 +599,10 @@ document.addEventListener("change", ev => {
     const d = JSON.parse(txt);
     if (!d || !Array.isArray(d.evts) || !d.evts.every(e => typeof e.t === "number" && ["biberon", "dodo", "reveil"].includes(e.type))) throw 0;
     if (D.evts.length && !confirm("Remplacer les données de ce téléphone par la sauvegarde ?")) return;
-    D = { reglages: d.reglages || null, evts: d.evts.sort((a, b) => a.t - b.t) }; sauver(); dessiner();
+    D = { reglages: d.reglages || null, evts: d.evts.sort((a, b) => a.t - b.t), mesures: Array.isArray(d.mesures) ? d.mesures : [] }; sauver(); dessiner();
   }).catch(() => alert("Ce fichier n'est pas une sauvegarde du suivi bébé."));
 });
-window.__bebe = { plan, prevision, frise, stats, sessions, get D() { return D; }, set D(x) { D = x; } }; // pour les vérifications
+window.__bebe = { plan, prevision, frise, stats, sessions, lms, omsZ, omsVal, position, lignesMesures, get D() { return D; }, set D(x) { D = x; } }; // pour les vérifications
 dessiner();
 </script>
 </body>

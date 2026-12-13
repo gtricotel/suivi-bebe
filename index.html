@@ -102,6 +102,14 @@
   .mesures small, .res small { display: block; font-size: .75rem; }
   .hors { color: var(--orange) !important; }
   .res { table-layout: auto; }
+  .sante-l { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--bord); }
+  .sante-l:first-child { border-top: 0; } .sante-l .t { flex: 1; min-width: 0; } .sante-l .t small { display: block; font-size: .8rem; }
+  .sante-l input[type=date] { width: auto; flex: 1; padding: 6px; }
+  .sante-l.vac { flex-wrap: wrap; } .sante-l.vac .t { flex-basis: 100%; }
+  .sante details { border-top: 1px solid var(--bord); padding: 8px 0 0; margin-top: 8px; } .sante summary { font-weight: 700; padding: 4px 0; }
+  .ok { color: var(--vert); } .retard { color: var(--orange); }
+  .med { background: #0d1117; border: 1px solid var(--bord); border-radius: 14px; padding: 10px; margin: 8px 0; }
+  .med .boutons2 { margin: 8px 0 0; }
   .boutons2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
   @media print {
     body { background: #fff; color: #000; padding: 0; } .carte { background: #fff; border: 0; padding: 0; }
@@ -381,11 +389,85 @@ function resume() { // page à montrer ou imprimer chez le pédiatre
     <h2 style="margin-top:14px">📏 Dernières mesures</h2>
     ${MESURES.some(([q]) => derniere(q)) ? `<table class="res"><tbody>${MESURES.map(([q, nom, u]) => { const l = derniere(q); return l ? `<tr><th>${nom}</th><td><b>${l[q].v} ${u}</b> le ${dateFr(l.m.d)}</td><td>${l[q].pos}</td></tr>` : ""; }).join("")}</tbody></table>
       <p class="info">Position sur les courbes OMS (${r.sexe === "g" ? "garçons" : "filles"}) ; zone habituelle = entre −2 et +2 écarts-types.</p>` : `<p class="info">Aucune mesure notée.</p>`}
+    <h2 style="margin-top:14px">💉 Vaccins notés</h2>
+    ${(() => { const v = listeVaccins().filter(x => x.fait); return v.length ? `<table class="res"><tbody>${v.map(x => `<tr><td>${dateFr(x.fait)}</td><td>${esc(x.nom)}</td></tr>`).join("")}</tbody></table>` : `<p class="info">Aucun vaccin noté dans l'appli.</p>`; })()}
+    ${(() => { const ms = S().meds.filter(m => medActif(m) || m.prises.some(t => t >= Date.now() - 7 * J)); return ms.length ? `<h2 style="margin-top:14px">💊 Médicaments (en cours ou 7 derniers jours)</h2><table class="res"><tbody>${ms.map(m => { const p = m.prises.filter(t => t >= Date.now() - 7 * J); return `<tr><td>${esc(m.nom)}${m.dose ? " · " + esc(m.dose) : ""}<small>toutes les ${virg(m.interv)} h au moins${m.fin ? ", jusqu'au " + dateFr(m.fin) : ""}</small></td><td>${p.length} prise${p.length > 1 ? "s" : ""} en 7 j${p.length ? `<small>dernière ${dateCourte(p[p.length - 1])} à ${hm(p[p.length - 1])}</small>` : ""}</td></tr>`; }).join("")}</tbody></table>` : ""; })()}
     <h2 style="margin-top:14px">📅 Les 7 derniers jours</h2>
     <table class="res"><thead><tr><th>Jour</th><th>Lait</th><th>Bib.</th><th>Nuit</th><th>Siestes</th></tr></thead><tbody>${jours.join("")}</tbody></table>
     <h2 style="margin-top:14px">📊 Moyennes sur 7 jours</h2>
     ${s7 && s7.nbj ? `<p>🍼 <b>${s7.ml}</b> par jour, ${s7.nb} biberons de ${s7.parBib} en moyenne.<br>😴 <b>${s7.som}</b> de sommeil par jour : nuit ${s7.nuit}, siestes ${s7.sies} (${s7.nbS} par jour).</p>
       <p class="info">Sur ${s7.nbj} jour${s7.nbj > 1 ? "s" : ""} complet${s7.nbj > 1 ? "s" : ""}. Un oubli de noter fait baisser les chiffres.</p>` : `<p class="info">Pas encore de journée complète.</p>`}
+  </section>`;
+}
+
+// ---------- Santé : vaccins, rendez-vous, médicaments (tout reste dans le téléphone) ----------
+// Calendrier vaccinal français du nourrisson (2026) ; à vérifier avec le carnet de santé et le médecin.
+const VACCINS = [
+  ["hexa1", "Diphtérie, tétanos, coqueluche, polio, Hib, hépatite B (1re dose)", 2], ["pneumo1", "Pneumocoque (1re dose)", 2], ["rota1", "Rotavirus (1re dose, recommandé)", 2],
+  ["menb1", "Méningocoque B (1re dose)", 3], ["rota2", "Rotavirus (2e dose, recommandé)", 3],
+  ["hexa2", "Diphtérie, tétanos, coqueluche, polio, Hib, hépatite B (2e dose)", 4], ["pneumo2", "Pneumocoque (2e dose)", 4], ["rota3", "Rotavirus (3e dose selon le vaccin)", 4],
+  ["menb2", "Méningocoque B (2e dose)", 5], ["acwy1", "Méningocoques ACWY (1re dose)", 6],
+  ["hexa3", "Diphtérie, tétanos, coqueluche, polio, Hib, hépatite B (rappel)", 11], ["pneumo3", "Pneumocoque (rappel)", 11],
+  ["ror1", "Rougeole, oreillons, rubéole (1re dose)", 12], ["acwy2", "Méningocoques ACWY (rappel)", 12], ["menb3", "Méningocoque B (rappel)", 12],
+  ["ror2", "Rougeole, oreillons, rubéole (2e dose)", 16],
+];
+function S() { // D.sante créé à la demande (les anciennes données n'en ont pas)
+  D.sante = Object.assign({ vaccins: {}, vperso: [], vcaches: [], rdv: [], meds: [] }, D.sante || {});
+  return D.sante;
+}
+const dPrevue = mois => { const n = new Date(D.reglages.naissance + "T12:00"); n.setMonth(n.getMonth() + mois); return n; };
+const dateCourte = t => { const d = new Date(t); return d.getDate() + "/" + String(d.getMonth() + 1).padStart(2, "0"); };
+function listeVaccins() {
+  const s = S(), auj = isoLocal(Date.now()).slice(0, 10);
+  return VACCINS.filter(v => !s.vcaches.includes(v[0])).map(([cle, nom, mois]) => ({ cle, nom, mois, perso: false }))
+    .concat(s.vperso.map(v => ({ cle: "p" + v.id, nom: v.nom, mois: v.mois, perso: v.id })))
+    .map(v => { const prevue = dPrevue(v.mois), fait = s.vaccins[v.cle] || "";
+      return Object.assign(v, { prevue, fait, retard: !fait && isoLocal(prevue.getTime()).slice(0, 10) < auj }); })
+    .sort((a, b) => a.mois - b.mois);
+}
+function infoMed(m) {
+  const der = m.prises.length ? m.prises[m.prises.length - 1] : null, proch = der ? der + m.interv * H : null;
+  return { der, proch, possible: !proch || proch <= Date.now(), auj: m.prises.filter(t => t >= minuit(Date.now())).length };
+}
+const medActif = m => !m.fin || m.fin >= isoLocal(Date.now()).slice(0, 10);
+function sante() {
+  const s = S(), now = Date.now(), vac = listeVaccins(), faits = vac.filter(v => v.fait).length, retards = vac.filter(v => v.retard);
+  const rdvs = s.rdv.slice().sort((a, b) => a.t - b.t), avenir = rdvs.filter(r => r.t >= now - 2 * H), passes = rdvs.filter(r => r.t < now - 2 * H).reverse().slice(0, 5);
+  const actifs = s.meds.filter(medActif), anciens = s.meds.filter(m => !medActif(m));
+  const carteMed = m => { const i = infoMed(m);
+    return `<div class="med"><b>💊 ${esc(m.nom)}</b>${m.dose ? ` · ${esc(m.dose)}` : ""}<small> · au moins ${virg(m.interv)} h entre deux prises${m.fin ? " · jusqu'au " + dateFr(m.fin) : ""}</small>
+      <p class="info" style="margin:4px 0 0">${i.der ? `Dernière prise <b>${hm(i.der)}</b> ${jourCourt(i.der)} · ${i.auj} aujourd'hui · ` : "Pas encore donné · "}${i.possible ? `<b class="ok">possible maintenant</b>` : `prochaine possible à <b class="retard">${hm(i.proch)}</b> ${jourCourt(i.proch)}`}</p>
+      <div class="boutons2"><button data-act="med-donne" data-id="${m.id}">✓ Donné ${i.possible ? "" : "quand même"}</button>${i.der ? `<button data-act="med-annule" data-id="${m.id}">↩ Annuler ${hm(i.der)}</button>` : `<span></span>`}</div>
+      <button data-act="med-stop" data-id="${m.id}" style="width:100%;margin-top:6px;font-size:.85rem">Arrêter ce traitement</button></div>`; };
+  return `<section class="carte sante" id="sante"><h2>🩺 Santé</h2>
+    ${avenir.length ? `<p>📅 Prochain rendez-vous : <b>${new Date(avenir[0].t).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${hm(avenir[0].t)}</b> · ${esc(avenir[0].quoi)}</p>` : ""}
+    ${retards.length ? `<p class="retard">💉 ${retards.length} vaccin${retards.length > 1 ? "s" : ""} prévu${retards.length > 1 ? "s" : ""} non noté${retards.length > 1 ? "s" : ""} (voir ci-dessous)</p>` : ""}
+    ${actifs.map(carteMed).join("")}
+    <details><summary>💊 Médicaments ${actifs.length ? `(${actifs.length} en cours)` : ""}</summary>
+      <form id="med" class="croiss-form"><label class="plein">Nom<input name="nom" required maxlength="40" placeholder="Doliprane, vitamine D…"></label>
+        <label>Dose<input name="dose" maxlength="40" placeholder="2,5 ml, 1 dose-poids…"></label>
+        <label>Heures entre 2 prises<input name="interv" inputmode="decimal" value="6" required></label>
+        <label class="plein">Jusqu'au (facultatif)<input type="date" name="fin"></label>
+        <button class="plein">Ajouter le médicament</button></form>
+      <p class="info">La dose et l'intervalle sont ceux de l'ordonnance ou de la notice : l'appli ne calcule rien, elle aide à se souvenir de l'heure.</p>
+      ${anciens.length ? `<p class="info">Traitements terminés : ${anciens.slice(-5).map(m => `${esc(m.nom)} (${m.prises.length} prise${m.prises.length > 1 ? "s" : ""})`).join(", ")}</p>` : ""}
+    </details>
+    <details><summary>📅 Rendez-vous ${avenir.length ? `(${avenir.length} à venir)` : ""}</summary>
+      <form id="rdv" class="croiss-form"><label>Date<input type="date" name="d" required></label><label>Heure<input type="time" name="h" required></label>
+        <label class="plein">Pour<input name="quoi" maxlength="60" placeholder="Pédiatre, visite du 9e mois…" required></label>
+        <button class="plein">Ajouter le rendez-vous</button></form>
+      ${avenir.concat(passes).map(r => `<div class="sante-l"><span class="t"><b>${dateFr(isoLocal(r.t).slice(0, 10))} à ${hm(r.t)}</b><small>${esc(r.quoi)}${r.t < now - 2 * H ? " · passé" : ""}</small></span>
+        <button class="rond x" data-act="rdv-suppr" data-id="${r.id}" aria-label="Effacer ce rendez-vous">✕</button></div>`).join("")}
+    </details>
+    <details${retards.length ? " open" : ""}><summary>💉 Vaccins (${faits}/${vac.length} notés)</summary>
+      <p class="info">Calendrier français du nourrisson : à vérifier avec le carnet de santé et le médecin. Mets la date du carnet quand c'est fait.</p>
+      ${vac.map(v => `<div class="sante-l vac"><span class="t">${esc(v.nom)}<small class="${v.fait ? "ok" : v.retard ? "retard" : ""}">${v.fait ? "✓ fait le " + dateFr(v.fait) : (v.retard ? "prévu vers le " : "vers le ") + dateFr(isoLocal(v.prevue.getTime()).slice(0, 10)) + " (" + v.mois + " mois)"}</small></span>
+        <input type="date" data-vaccin="${v.cle}" value="${v.fait}" max="${isoLocal(now).slice(0, 10)}" aria-label="Date de la vaccination">
+        <button class="rond x" data-act="vaccin-retire" data-cle="${v.cle}" aria-label="Retirer de la liste">✕</button></div>`).join("")}
+      <form id="vperso" class="croiss-form" style="margin-top:8px"><label>Autre vaccin<input name="nom" maxlength="60" required placeholder="BCG, grippe…"></label>
+        <label>Âge prévu (mois)<input name="mois" inputmode="numeric" value="${Math.max(0, age().mois)}"></label><button class="plein">Ajouter à la liste</button></form>
+      ${s.vcaches.length ? `<button data-act="vaccins-tous" style="width:100%;margin-top:6px;font-size:.85rem">Remettre les vaccins retirés (${s.vcaches.length})</button>` : ""}
+    </details>
   </section>`;
 }
 
@@ -434,6 +516,7 @@ function dessiner() {
     <p class="info">Sur 24 h : <b>${P.lait.ml} ml</b> en ${P.lait.nb} biberon${P.lait.nb > 1 ? "s" : ""}. Repère à cet âge : ${P.p.vmin}–${P.p.vmax} ml par biberon, ${P.p.jmin}–${P.p.jmax} ml par jour.</p>
   </section>
   </div>
+  ${sante()}
   ${journal()}
   ${fr.length ? `<section class="carte"><h2>📅 Les ${fr.length} derniers jours</h2>
     <p class="info legende"><i style="background:var(--nuit)"></i>nuit <i style="background:var(--sieste)"></i>sieste <i style="background:var(--rose);width:3px"></i>biberon</p>
@@ -557,6 +640,23 @@ document.addEventListener("click", ev => {
   } else if (b.dataset.act === "resume" || b.dataset.act === "retour") {
     vueResume = b.dataset.act === "resume"; dessiner(); window.scrollTo(0, 0);
     if (!vueResume) { const c = document.getElementById("croissance"); if (c) c.scrollIntoView(); }
+  } else if (b.dataset.act === "med-donne") {
+    const m = S().meds.find(x => x.id === Number(b.dataset.id)); if (!m) return;
+    if (!infoMed(m).possible && !confirm("L'intervalle minimum n'est pas écoulé. Noter quand même cette prise ?")) return;
+    m.prises.push(Date.now()); sauver(); dessiner();
+  } else if (b.dataset.act === "med-annule") {
+    const m = S().meds.find(x => x.id === Number(b.dataset.id)); if (m && confirm("Annuler la dernière prise ?")) { m.prises.pop(); sauver(); dessiner(); }
+  } else if (b.dataset.act === "med-stop") {
+    const m = S().meds.find(x => x.id === Number(b.dataset.id));
+    if (m && confirm("Arrêter « " + m.nom + " » ?")) { const hier = new Date(Date.now() - J); m.fin = isoLocal(hier.getTime()).slice(0, 10); sauver(); dessiner(); }
+  } else if (b.dataset.act === "rdv-suppr") {
+    if (confirm("Effacer ce rendez-vous ?")) { S().rdv = S().rdv.filter(r => r.id !== Number(b.dataset.id)); sauver(); dessiner(); }
+  } else if (b.dataset.act === "vaccin-retire") {
+    const s = S(), cle = b.dataset.cle; if (!confirm("Retirer ce vaccin de la liste ?")) return;
+    if (cle[0] === "p") s.vperso = s.vperso.filter(v => "p" + v.id !== cle); else s.vcaches.push(cle);
+    delete s.vaccins[cle]; sauver(); dessiner();
+  } else if (b.dataset.act === "vaccins-tous") {
+    S().vcaches = []; sauver(); dessiner();
   } else if (b.dataset.act === "imprimer") {
     window.print();
   } else if (b.dataset.act === "vider") {
@@ -569,6 +669,19 @@ document.addEventListener("submit", ev => {
     D.reglages = { prenom: v("prenom").trim(), naissance: v("naissance"), coucher: v("coucher") || "20:15", lever: v("lever") || "07:00",
       sexe: f.elements.sexe ? v("sexe") : (D.reglages && D.reglages.sexe) || "" };
     sauver(); dessiner(); return;
+  }
+  if (f.id === "med") {
+    const interv = parseFloat(String(v("interv")).replace(",", "."));
+    if (!(interv > 0 && interv <= 48)) { alert("Intervalle entre 1 et 48 heures."); return; }
+    S().meds.push({ id: Date.now(), nom: v("nom").trim(), dose: v("dose").trim(), interv, fin: v("fin") || "", prises: [] }); sauver(); dessiner(); return;
+  }
+  if (f.id === "rdv") {
+    const t = new Date(v("d") + "T" + v("h")).getTime(); if (isNaN(t)) { alert("Date invalide."); return; }
+    S().rdv.push({ id: Date.now(), t, quoi: v("quoi").trim() }); sauver(); dessiner(); return;
+  }
+  if (f.id === "vperso") {
+    const mois = Math.min(36, Math.max(0, parseInt(v("mois"), 10) || 0));
+    S().vperso.push({ id: Date.now(), nom: v("nom").trim(), mois }); sauver(); dessiner(); return;
   }
   if (f.id === "mesure") {
     if (!v("d") || v("d") > isoLocal(Date.now()).slice(0, 10)) { alert("Date invalide."); return; }
@@ -595,16 +708,23 @@ document.addEventListener("submit", ev => {
   }
   D.evts.sort((x, y) => x.t - y.t); edition = null; sauver(); dessiner();
 });
+document.addEventListener("change", ev => { // date d'un vaccin : enregistrée dès qu'elle est choisie (vide = pas fait)
+  const cle = ev.target.dataset && ev.target.dataset.vaccin; if (!cle) return;
+  const s = S(), val = ev.target.value;
+  if (val && val > isoLocal(Date.now()).slice(0, 10)) { alert("Date dans le futur."); ev.target.value = s.vaccins[cle] || ""; return; }
+  if (val) s.vaccins[cle] = val; else delete s.vaccins[cle];
+  sauver(); ev.target.blur(); dessiner();
+});
 document.addEventListener("change", ev => {
   if (ev.target.id !== "fichier" || !ev.target.files[0]) return;
   ev.target.files[0].text().then(txt => {
     const d = JSON.parse(txt);
     if (!d || !Array.isArray(d.evts) || !d.evts.every(e => typeof e.t === "number" && ["biberon", "dodo", "reveil"].includes(e.type))) throw 0;
     if (D.evts.length && !confirm("Remplacer les données de ce téléphone par la sauvegarde ?")) return;
-    D = { reglages: d.reglages || null, evts: d.evts.sort((a, b) => a.t - b.t), mesures: Array.isArray(d.mesures) ? d.mesures : [] }; sauver(); dessiner();
+    D = { reglages: d.reglages || null, evts: d.evts.sort((a, b) => a.t - b.t), mesures: Array.isArray(d.mesures) ? d.mesures : [], sante: d.sante && typeof d.sante === "object" ? d.sante : undefined }; sauver(); dessiner();
   }).catch(() => alert("Ce fichier n'est pas une sauvegarde du suivi bébé."));
 });
-window.__bebe = { plan, prevision, frise, stats, sessions, lms, omsZ, omsVal, position, lignesMesures, get D() { return D; }, set D(x) { D = x; } }; // pour les vérifications
+window.__bebe = { listeVaccins, infoMed, S, plan, prevision, frise, stats, sessions, lms, omsZ, omsVal, position, lignesMesures, get D() { return D; }, set D(x) { D = x; } }; // pour les vérifications
 dessiner();
 </script>
 </body>

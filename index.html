@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bébé">
+<meta name="theme-color" content="#11151c">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23f472b6'/%3E%3Ctext x='90' y='125' font-size='110' text-anchor='middle'%3E%F0%9F%8D%BC%3C/text%3E%3C/svg%3E">
+<title>Suivi bébé</title>
+<!-- 13/12 : version autonome du suivi bébé du dashboard maison (biberons + sommeil), à partager.
+     Tout est dans ce fichier ; les données restent dans le téléphone (localStorage). Aucun serveur, aucun envoi. -->
+<style>
+  :root { --fond: #11151c; --carte: #1a1f29; --bord: #2c3442; --texte: #e8ecf3; --doux: #8b95a7; --rose: #f472b6;
+          --nuit: #6366f1; --sieste: #a5b4fc; --vert: #4ade80; --orange: #fb923c; --rouge: #f87171; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+         padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); -webkit-tap-highlight-color: transparent; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 4px 0 12px; display: flex; align-items: baseline; gap: 8px; }
+  h1 small { font-size: .9rem; color: var(--doux); font-weight: 400; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  .carte { background: var(--carte); border: 1px solid var(--bord); border-radius: 18px; padding: 14px; margin: 0 0 12px; }
+  .info, small { color: var(--doux); }
+  .info { font-size: .88rem; margin: 6px 0; }
+  button, .bouton { font: inherit; color: inherit; background: #232a36; border: 1px solid var(--bord); border-radius: 14px; padding: 12px; cursor: pointer; }
+  button:active { transform: scale(.97); }
+  input { font: inherit; color: var(--texte); background: #0d1117; border: 1px solid var(--bord); border-radius: 10px; padding: 8px; width: 100%; }
+  label { display: block; font-size: .85rem; color: var(--doux); margin: 6px 0; }
+  .resume { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .case { background: var(--carte); border: 1px solid var(--bord); border-radius: 14px; padding: 10px; min-width: 0; }
+  .case span, .case small { display: block; font-size: .78rem; color: var(--doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .case b { display: block; font-size: 1.05rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 12px; }
+  .gros { font-size: 1.2rem; font-weight: 700; padding: 16px; border-radius: 16px; }
+  .gros.dodo { background: #312e81; border-color: #4338ca; }
+  .gros.reveil { background: #713f12; border-color: #a16207; }
+  .bibs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .bibs button { padding: 12px 4px; font-weight: 700; background: #3b1d33; border-color: #6b2b57; }
+  .autre-heure { margin-top: 6px; }
+  .autre-heure summary { font-size: .85rem; color: var(--doux); cursor: pointer; padding: 4px 0; }
+  .prev { border-left: 6px solid var(--vert); }
+  .prev.orange { border-left-color: var(--orange); } .prev.rouge { border-left-color: var(--rouge); } .prev.dort { border-left-color: var(--nuit); }
+  .prev-gros { font-size: 1.3rem; margin: 2px 0; } .prev-gros b { color: var(--vert); }
+  .prev.orange .prev-gros b { color: var(--orange); } .prev.rouge .prev-gros b { color: var(--rouge); }
+  .note { font-size: .88rem; color: #fcd34d; margin: 6px 0; }
+  .plan { list-style: none; margin: 8px 0 0; padding: 0; }
+  .plan li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--bord); }
+  .plan li:first-child { border-top: 0; }
+  .plan .h { min-width: 7.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .plan .fait { opacity: .6; } .plan .encours { color: var(--sieste); }
+  .grille { display: grid; gap: 12px; }
+  @media (min-width: 700px) { .grille { grid-template-columns: 1fr 1fr; } .actions { grid-template-columns: 1fr 2fr; align-items: start; } }
+  .journal { list-style: none; margin: 0; padding: 0; }
+  .journal > li { border-top: 1px solid var(--bord); }
+  .journal > li:first-child { border-top: 0; }
+  .ligne { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+  .ligne .h { flex: none; min-width: 6.6em; font-weight: 700; color: var(--rose); font-variant-numeric: tabular-nums; }
+  .ligne .t { flex: 1; min-width: 0; }
+  .ligne .t small { display: block; font-size: .8rem; }
+  .rond { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+  .rond.x { color: var(--rouge); }
+  .edit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 0 10px; }
+  .edit .plein { grid-column: 1 / -1; }
+  .frise-l { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+  .frise-l .j { flex: none; width: 3.4em; font-size: .85rem; font-weight: 700; }
+  .barre { position: relative; flex: 1; height: 22px; border-radius: 6px; background: rgba(255,255,255,.05);
+    background-image: linear-gradient(90deg, transparent calc(25% - 1px), rgba(255,255,255,.12) 25%, transparent calc(25% + 1px),
+      transparent calc(50% - 1px), rgba(255,255,255,.12) 50%, transparent calc(50% + 1px), transparent calc(75% - 1px), rgba(255,255,255,.12) 75%, transparent calc(75% + 1px)); }
+  .barre i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+  .barre .n { background: var(--nuit); } .barre .s { background: var(--sieste); }
+  .barre .b { background: var(--rose); width: 3px; margin-left: -1px; top: -3px; bottom: -3px; }
+  .barre .m { background: #facc15; width: 2px; }
+  .frise-l .tot { flex: none; width: 4.4em; text-align: right; font-size: .8rem; line-height: 1.15; }
+  .frise-l .tot small { display: block; }
+  .axe .barre { background: none; height: 14px; } .axe b { position: absolute; font-size: .7rem; font-weight: 400; color: var(--doux); transform: translateX(-50%); }
+  .axe b:first-child { transform: none; }
+  .legende i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin: 0 4px 0 10px; vertical-align: middle; }
+  .legende i:first-child { margin-left: 0; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
+  th, td { padding: 7px 2px; border-top: 1px solid var(--bord); text-align: right; font-size: .9rem; }
+  thead th { border-top: 0; color: var(--doux); font-size: .8rem; }
+  tbody th { text-align: left; font-weight: 400; color: var(--doux); width: 34%; white-space: nowrap; }
+  tr.fort td { font-weight: 700; color: var(--rose); }
+  .accueil { text-align: center; padding: 24px 14px; }
+  .accueil .gros { width: 100%; margin-top: 12px; background: #3b1d33; border-color: var(--rose); }
+  .vide { color: var(--doux); font-size: .9rem; padding: 10px 0; }
+  .sauve { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .danger { color: var(--rouge); }
+  details > summary { cursor: pointer; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+"use strict";
+// ---------- Données (dans le téléphone) ----------
+const CLE = "suivi-bebe-v1";
+const PALIERS = [ // âge en mois ; éveils et intervalle en minutes ; volumes en ml (repères courants, pas médicaux)
+  { debut: 0, matin: 45, midi: 60, apres: 60, soir: 75, siestes: 5, interv: 180, vmin: 60, vmax: 120, jmin: 500, jmax: 700 },
+  { debut: 2, matin: 60, midi: 75, apres: 75, soir: 90, siestes: 4, interv: 180, vmin: 120, vmax: 150, jmin: 600, jmax: 800 },
+  { debut: 4, matin: 105, midi: 120, apres: 135, soir: 150, siestes: 3, interv: 210, vmin: 150, vmax: 210, jmin: 700, jmax: 900 },
+  { debut: 6, matin: 135, midi: 150, apres: 165, soir: 180, siestes: 3, interv: 225, vmin: 180, vmax: 210, jmin: 600, jmax: 800 },
+  { debut: 8, matin: 150, midi: 165, apres: 180, soir: 195, siestes: 2, interv: 240, vmin: 180, vmax: 240, jmin: 500, jmax: 750 },
+  { debut: 10, matin: 165, midi: 180, apres: 195, soir: 210, siestes: 2, interv: 240, vmin: 210, vmax: 240, jmin: 450, jmax: 700 },
+];
+const MIN = 60000, H = 60 * MIN, J = 24 * H;
+const OUBLI = 14 * H, SIESTE_MIN = 30, COURTE = 40, RACCOURCI = 15, SEUIL = 0.7, AVANCE = 30;
+
+function charger() {
+  try { const d = JSON.parse(localStorage.getItem(CLE)); if (d && Array.isArray(d.evts)) return d; } catch (e) {}
+  return { reglages: null, evts: [] };
+}
+let D = charger();
+let stockageKO = false; // navigation privée ou page intégrée : rien n'est gardé, on le dit en haut de la page
+function sauver() {
+  try { localStorage.setItem(CLE, JSON.stringify(D)); stockageKO = false; } catch (e) { stockageKO = true; }
+}
+try { localStorage.getItem(CLE); } catch (e) { stockageKO = true; }
+function ajouter(type, t, ml) {
+  const id = Date.now() + Math.random();
+  D.evts.push(ml ? { id, type, t, ml } : { id, type, t });
+  D.evts.sort((a, b) => a.t - b.t);
+  sauver(); dessiner();
+}
+
+// ---------- Outils ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+const duree = m => { m = Math.round(Math.abs(m)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
+const minuit = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const estNuit = t => { const h = new Date(t).getHours(); return h >= 19 || h < 6; };
+const minutesDuJour = t => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); };
+const versHeure = s => { const [h, m] = String(s || "0:0").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+const isoLocal = t => { const d = new Date(t - new Date(t).getTimezoneOffset() * MIN); return d.toISOString().slice(0, 16); };
+const JOURS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
+const jourCourt = t => { const k = Math.round((minuit(Date.now()) - minuit(t)) / J); return k === 0 ? "" : k === 1 ? "hier" : JOURS[new Date(t).getDay()] + " " + new Date(t).getDate(); };
+
+function age() {
+  const n = D.reglages && D.reglages.naissance ? new Date(D.reglages.naissance + "T00:00") : null;
+  if (!n || isNaN(n)) return { mois: 6, texte: "" };
+  const now = new Date();
+  let mois = (now.getFullYear() - n.getFullYear()) * 12 + now.getMonth() - n.getMonth();
+  if (now.getDate() < n.getDate()) mois--;
+  mois = Math.max(0, mois);
+  const ref = new Date(n); ref.setMonth(n.getMonth() + mois);
+  const jours = Math.max(0, Math.floor((now - ref) / J));
+  return { mois, texte: mois ? mois + " mois" + (jours ? " et " + jours + " j" : "") : jours + " jours" };
+}
+const palier = mois => PALIERS.filter(p => p.debut <= mois).pop();
+
+function sessions() { // dodos associés à leur réveil
+  const finis = []; let ouvert = null;
+  for (const e of D.evts) {
+    if (e.type === "dodo") ouvert = { debut: e.t, id: e.id };
+    else if (e.type === "reveil" && ouvert && e.t >= ouvert.debut) {
+      finis.push({ debut: ouvert.debut, fin: e.t, idD: ouvert.id, idF: e.id, min: (e.t - ouvert.debut) / MIN }); ouvert = null;
+    }
+  }
+  return { finis, ouvert };
+}
+
+// ---------- Plan du jour (calé sur le coucher visé) ----------
+function plan(maintenant) {
+  const r = D.reglages, p = palier(age().mois), { finis, ouvert } = sessions();
+  const m0 = minuit(maintenant), coucher = m0 + versHeure(r.coucher) * MIN;
+  const finMax = coucher - p.soir * MIN, debutMax = finMax - SIESTE_MIN * MIN;
+  const matin = finis.filter(s => minuit(s.fin) === m0 && estNuit(s.debut) && minutesDuJour(s.fin) >= 330);
+  const lever = matin.length ? Math.min(...matin.map(s => s.fin)) : m0 + versHeure(r.lever) * MIN;
+  const recentes = finis.filter(s => !estNuit(s.debut) && s.min >= 20 && s.debut >= maintenant - 7 * J).map(s => s.min).sort((a, b) => a - b);
+  const dur = recentes.length >= 3 ? recentes[Math.floor(recentes.length / 2)] : 75;
+  const etapes = [{ quoi: "lever", debut: lever, fait: matin.length > 0 }];
+  for (const s of finis) if (minuit(s.debut) === m0 && s.debut >= lever && !estNuit(s.debut))
+    etapes.push({ quoi: "sieste", debut: s.debut, fin: s.fin, fait: true, min: s.min });
+  let reveil = etapes[etapes.length - 1].fin || lever, nb = etapes.length - 1;
+  if (ouvert && ouvert.debut >= lever && !estNuit(ouvert.debut)) {
+    const fin = Math.min(Math.max(ouvert.debut + dur * MIN, maintenant), Math.max(finMax, maintenant));
+    etapes.push({ quoi: "sieste", debut: ouvert.debut, fin, enCours: true }); reveil = fin; nb++;
+  }
+  const notes = [];
+  const der = etapes[etapes.length - 1];
+  let racc = der.quoi === "sieste" && der.fait && der.min < COURTE ? RACCOURCI : 0;
+  if (racc) notes.push("Dernière sieste courte (" + duree(der.min) + ") : éveil raccourci de " + racc + " min.");
+  while (nb < p.siestes && coucher - reveil > (p.soir + 30) * MIN) {
+    const h = new Date(reveil).getHours() + new Date(reveil).getMinutes() / 60;
+    const fen = p[h < 10 ? "matin" : h < 14 ? "midi" : h < 17.5 ? "apres" : "soir"] - racc; racc = 0;
+    let debut = reveil + fen * MIN;
+    if (debut > debutMax) { if (debutMax < reveil + 75 * MIN) break; debut = debutMax; }
+    const fin = Math.min(debut + dur * MIN, finMax);
+    etapes.push({ quoi: "sieste", debut, fin, courte: fin - debut <= 45 * MIN }); reveil = fin; nb++;
+  }
+  const eveil = (coucher - reveil) / MIN; let heure = coucher;
+  if (eveil > p.soir + 45) { heure = Math.max(coucher - 45 * MIN, reveil + (p.soir + 30) * MIN); notes.push("Longue fin de journée : coucher un peu avancé."); }
+  else if (eveil < p.soir - 30) { heure = Math.min(coucher + 30 * MIN, reveil + (p.soir - 30) * MIN); notes.push("Dernière sieste finie tard : coucher un peu repoussé."); }
+  etapes.push({ quoi: "coucher", debut: heure });
+  return { etapes, finMax, coucher, note: notes.join(" ") };
+}
+
+function prevision() {
+  const now = Date.now(), p = palier(age().mois), { finis, ouvert } = sessions(), P = { p, dort: !!ouvert };
+  if (ouvert) {
+    P.depuis = ouvert.debut; P.oubli = now - ouvert.debut > OUBLI;
+    const pl = plan(now); P.plan = pl;
+    if (!estNuit(ouvert.debut) && minuit(ouvert.debut) === minuit(now) && ouvert.debut < pl.finMax) { P.reveilMax = pl.finMax; P.coucherVise = pl.coucher; }
+  } else {
+    const reveils = D.evts.filter(e => e.type === "reveil").map(e => e.t), reveil = reveils.length ? Math.max(...reveils) : null;
+    if (!reveil || now - reveil > J) P.msg = "Note le prochain réveil (bouton Dodo puis Réveil) : la prévision apparaîtra ensuite.";
+    else if (minutesDuJour(reveil) < 330) P.msg = "Réveil de nuit : pas de prévision avant le vrai réveil du matin.";
+    else {
+      const pl = plan(now); P.plan = pl;
+      const s = pl.etapes.find(e => !e.fait && !e.enCours && e.quoi !== "lever");
+      let note = pl.note;
+      if (s.courte) note = (note ? note + " " : "") + "Petite sieste : réveille-la vers " + hm(s.fin) + " pour un coucher vers " + hm(pl.coucher) + ".";
+      P.sommeil = { titre: s.quoi === "coucher" ? "Coucher de nuit" : "Prochaine sieste", cible: s.debut, eveil: reveil, note };
+    }
+  }
+  const bibs = D.evts.filter(e => e.type === "biberon");
+  const mls = bibs.slice(-8).map(e => e.ml).filter(Boolean).sort((a, b) => a - b);
+  const habituel = mls.length >= 3 ? mls[Math.floor(mls.length / 2)] : (p.vmin + p.vmax) / 2;
+  if (bibs.length) {
+    const d = bibs[bibs.length - 1], peu = d.ml && d.ml < SEUIL * habituel;
+    const interv = p.interv - (peu ? AVANCE : 0), cible = d.t + interv * MIN;
+    const nuitFaite = cible - now < -2 * H && estNuit(cible);
+    P.bib = { cible, interv, nuitFaite, note: peu ? "Dernier biberon léger (" + d.ml + " ml) : avancé de " + AVANCE + " min." : "" };
+  }
+  const recents = bibs.filter(e => e.t >= now - J);
+  P.lait = { ml: recents.reduce((s, e) => s + (e.ml || 0), 0), nb: recents.length, habituel: Math.round(habituel) };
+  return P;
+}
+
+// ---------- Frise et statistiques ----------
+function frise(nb) {
+  const now = Date.now(), { finis, ouvert } = sessions();
+  const dodos = finis.filter(s => s.fin - s.debut <= OUBLI).map(s => [s.debut, s.fin]);
+  if (ouvert && now - ouvert.debut <= OUBLI) dodos.push([ouvert.debut, now]);
+  const pc = (t, j) => Math.round((t - j) / J * 10000) / 100, jours = [];
+  for (let k = 0; k < nb; k++) {
+    const j = minuit(now) - k * J; // (passage à l'heure d'été : décalage d'une heure accepté)
+    const fj = j + J, blocs = []; let min = 0;
+    for (const [d, f] of dodos) { const a = Math.max(d, j), b = Math.min(f, fj);
+      if (b > a) { blocs.push({ g: pc(a, j), l: Math.max(pc(b, j) - pc(a, j), .4), nuit: estNuit(d) }); min += (b - a) / MIN; } }
+    const bibs = D.evts.filter(e => e.type === "biberon" && e.t >= j && e.t < fj);
+    jours.push({ nom: k === 0 ? "Auj." : k === 1 ? "Hier" : JOURS[new Date(j).getDay()] + " " + new Date(j).getDate(),
+      blocs, bibs: bibs.map(e => pc(e.t, j)), ml: bibs.reduce((s, e) => s + (e.ml || 0), 0), nb: bibs.length,
+      sommeil: min ? duree(min) : "–", maint: k === 0 ? pc(now, j) : null });
+  }
+  while (jours.length && !jours[jours.length - 1].blocs.length && !jours[jours.length - 1].bibs.length) jours.pop();
+  return jours;
+}
+
+function stats() { // jours complets seulement : pas aujourd'hui, et à partir du lendemain du premier jour noté
+  if (!D.evts.length) return null;
+  const auj = minuit(Date.now()), premier = minuit(D.evts[0].t) + J, { finis } = sessions(), cols = [];
+  for (const [nom, n] of [["7 j", 7], ["30 j", 30], ["Tout", 9999]]) {
+    const de = Math.max(premier, auj - n * J), nbj = Math.round((auj - de) / J);
+    if (nbj <= 0) { cols.push({ nom, nbj: 0 }); continue; }
+    const bibs = D.evts.filter(e => e.type === "biberon" && e.t >= de && e.t < auj), ml = bibs.reduce((s, e) => s + (e.ml || 0), 0);
+    const ds = finis.filter(s => s.debut >= de && s.debut < auj && s.min <= OUBLI / MIN);
+    const tot = f => ds.filter(f).reduce((s, x) => s + x.min, 0);
+    cols.push({ nom, nbj, ml: Math.round(ml / nbj) + " ml", nb: (bibs.length / nbj).toFixed(1).replace(".", ","),
+      parBib: bibs.length ? Math.round(ml / bibs.length) + " ml" : "–", som: duree(tot(() => true) / nbj),
+      nuit: duree(tot(s => estNuit(s.debut)) / nbj), sies: duree(tot(s => !estNuit(s.debut)) / nbj),
+      nbS: (ds.filter(s => !estNuit(s.debut)).length / nbj).toFixed(1).replace(".", ",") });
+  }
+  return cols;
+}
+
+// ---------- Affichage ----------
+let edition = null; // id de la ligne du journal ouverte en correction
+function dessiner() {
+  const app = document.getElementById("app");
+  if (!D.reglages) { app.innerHTML = accueil(); return; }
+  const P = prevision(), a = age(), fr = frise(7), now = Date.now(), r = D.reglages;
+  const vol = []; for (let v = Math.max(30, P.p.vmin - 60); v <= P.p.vmax + 30 && vol.length < 7; v += 30) vol.push(v);
+  const dernier = D.evts.filter(e => e.type === "biberon").pop();
+  let h = (stockageKO ? `<p class="carte note">⚠️ Ce navigateur ne garde pas les données (navigation privée ?) : ouvre la page dans Safari normal.</p>` : "") + `<h1>👶 ${esc(r.prenom || "Bébé")} <small>${esc(a.texte)}</small></h1>
+  <div class="resume">
+    <div class="case">${P.dort ? `<span>💤 Dort</span><b data-chrono="${P.depuis}"></b><small>depuis ${hm(P.depuis)}</small>`
+      : P.sommeil ? `<span>☀️ Éveillée</span><b data-chrono="${P.sommeil.eveil}"></b><small>dodo vers ${hm(P.sommeil.cible)}</small>` : `<span>😴 Sommeil</span><b>–</b>`}</div>
+    <div class="case"><span>🍼 Biberon</span>${dernier ? `<b data-chrono="${dernier.t}"></b><small>${hm(dernier.t)} · ${dernier.ml || "?"} ml</small>` : "<b>–</b>"}</div>
+    <div class="case"><span>📅 Auj.</span><b>${fr.length ? fr[0].ml : 0} ml</b><small>${fr.length ? fr[0].nb : 0} bib. · ${fr.length ? fr[0].sommeil : "–"}</small></div>
+  </div>
+  <div class="actions">
+    <button class="gros ${P.dort ? "reveil" : "dodo"}" data-act="dodo">${P.dort ? "☀️ Réveil" : "😴 Dodo"}</button>
+    <div>
+      <div class="bibs">${vol.map(v => `<button data-ml="${v}">🍼 ${v}</button>`).join("")}<button data-ml="autre">Autre</button></div>
+      <details class="autre-heure"><summary>⏱ Noter à une autre heure</summary><input type="datetime-local" id="quand" value=""></details>
+    </div>
+  </div>
+  <div class="grille">
+  <section class="carte prev ${P.dort ? "dort" : P.sommeil ? couleur(P.sommeil.cible - now) : ""}" data-cible="${P.sommeil ? P.sommeil.cible : ""}">
+    <h2>😴 Prochain dodo</h2>
+    ${P.dort ? `<p class="prev-gros">💤 Dort depuis <b data-chrono="${P.depuis}"></b></p>
+      ${P.oubli ? `<p class="note">Réveil oublié ? Appuie sur Réveil puis corrige l'heure dans le journal.</p>` : ""}
+      ${P.reveilMax ? `<p class="note">⏰ Réveille-la au plus tard vers <b>${hm(P.reveilMax)}</b> pour un coucher vers ${hm(P.coucherVise)}.</p>` : ""}`
+    : P.sommeil ? `<p class="prev-gros">${P.sommeil.titre} vers <b>${hm(P.sommeil.cible)}</b></p>
+      <p class="info"><b data-reste="${P.sommeil.cible}"></b> · fenêtre ${duree((P.sommeil.cible - P.sommeil.eveil) / MIN)}</p>
+      ${P.sommeil.note ? `<p class="note">${esc(P.sommeil.note)}</p>` : ""}` : `<p class="info">${P.msg}</p>`}
+    ${P.plan && (!P.dort || P.reveilMax) ? `<ol class="plan">${P.plan.etapes.map((e, i) => `<li class="${e.fait ? "fait" : ""}${e.enCours ? " encours" : ""}">
+      <span class="h">${hm(e.debut)}${e.fin ? " → " + hm(e.fin) : ""}</span>
+      <span>${e.quoi === "lever" ? "☀️ Réveil" + (e.fait ? "" : " (visé)") : e.quoi === "coucher" ? "🌙 Coucher" : "Sieste " + i + (e.enCours ? " (en cours)" : e.courte ? " · petite" : "")}${e.fait ? " ✓" : ""}</span></li>`).join("")}</ol>` : ""}
+  </section>
+  <section class="carte prev ${P.bib ? (P.bib.nuitFaite ? "" : couleur(P.bib.cible - now)) : ""}" data-cible="${P.bib && !P.bib.nuitFaite ? P.bib.cible : ""}">
+    <h2>🍼 Prochain biberon</h2>
+    ${P.bib ? (P.bib.nuitFaite ? `<p class="prev-gros">Dès le <b>réveil</b></p>`
+      : `<p class="prev-gros">Vers <b>${hm(P.bib.cible)}</b> <small>${jourCourt(P.bib.cible)}</small></p><p class="info"><b data-reste="${P.bib.cible}"></b> · ${duree(P.bib.interv)} après le dernier</p>`)
+      + (P.bib.note ? `<p class="note">${P.bib.note}</p>` : "") : `<p class="info">Note un premier biberon : la prévision apparaîtra ensuite.</p>`}
+    <p class="info">Sur 24 h : <b>${P.lait.ml} ml</b> en ${P.lait.nb} biberon${P.lait.nb > 1 ? "s" : ""}. Repère à cet âge : ${P.p.vmin}–${P.p.vmax} ml par biberon, ${P.p.jmin}–${P.p.jmax} ml par jour.</p>
+  </section>
+  </div>
+  ${journal()}
+  ${fr.length ? `<section class="carte"><h2>📅 Les ${fr.length} derniers jours</h2>
+    <p class="info legende"><i style="background:var(--nuit)"></i>nuit <i style="background:var(--sieste)"></i>sieste <i style="background:var(--rose);width:3px"></i>biberon</p>
+    <div class="frise-l axe"><span class="j"></span><div class="barre"><b style="left:0">0 h</b><b style="left:25%">6 h</b><b style="left:50%">12 h</b><b style="left:75%">18 h</b></div><span class="tot"></span></div>
+    ${fr.map(j => `<div class="frise-l"><span class="j">${j.nom}</span><div class="barre">${j.blocs.map(b => `<i class="${b.nuit ? "n" : "s"}" style="left:${b.g}%;width:${b.l}%"></i>`).join("")}${j.bibs.map(g => `<i class="b" style="left:${g}%"></i>`).join("")}${j.maint !== null ? `<i class="m" style="left:${j.maint}%"></i>` : ""}</div><span class="tot"><b>${j.ml} ml</b><small>${j.sommeil}</small></span></div>`).join("")}
+  </section>` : ""}
+  ${tableau()}
+  ${reglages(r)}`;
+  app.innerHTML = h;
+  tic();
+}
+
+function couleur(ms) { return ms < 0 ? "rouge" : ms <= 20 * MIN ? "orange" : ""; }
+
+function journal() {
+  const now = Date.now(), { finis, ouvert } = sessions(), lignes = [];
+  for (const s of finis.concat(ouvert ? [{ debut: ouvert.debut, fin: null, idD: ouvert.id, idF: null }] : []))
+    if ((s.fin || now) >= now - J) lignes.push({ t: s.debut, id: s.idD, dodo: s });
+  const pris = new Set(); finis.forEach(s => { pris.add(s.idD); pris.add(s.idF); }); if (ouvert) pris.add(ouvert.id);
+  for (const e of D.evts) if (e.t >= now - J && (e.type === "biberon" || !pris.has(e.id))) lignes.push({ t: e.t, id: e.id, e });
+  lignes.sort((a, b) => b.t - a.t);
+  return `<section class="carte"><h2>🕘 Journal (24 h)</h2><ul class="journal">${lignes.map(l => {
+    const d = l.dodo, ouv = edition === l.id;
+    const h = d ? hm(d.debut) + " → " + (d.fin ? hm(d.fin) : "…") : hm(l.t);
+    const txt = d ? `<b>${duree(((d.fin || now) - d.debut) / MIN)}</b><small>${d.fin ? (estNuit(d.debut) ? "nuit" : "sieste") : "en cours"} ${jourCourt(d.debut)}</small>`
+      : l.e.type === "biberon" ? `<b>🍼 ${l.e.ml || "?"} ml</b><small>${jourCourt(l.e.t)}</small>` : `<span class="danger">${l.e.type === "dodo" ? "Début de dodo sans réveil" : "Réveil sans début"}</span>`;
+    const form = !ouv ? "" : d ? `<form class="edit" data-edit-dodo="${d.idD}|${d.idF || ""}"><label>Endormie<input type="datetime-local" name="a" value="${isoLocal(d.debut)}" required></label>
+        ${d.fin ? `<label>Réveillée<input type="datetime-local" name="b" value="${isoLocal(d.fin)}" required></label>` : "<span></span>"}<button class="plein">Enregistrer</button></form>`
+      : `<form class="edit" data-edit="${l.id}"><label>Heure<input type="datetime-local" name="a" value="${isoLocal(l.e.t)}" required></label>
+        ${l.e.type === "biberon" ? `<label>Quantité (ml)<input name="ml" inputmode="numeric" value="${l.e.ml || ""}"></label>` : "<span></span>"}<button class="plein">Enregistrer</button></form>`;
+    return `<li><div class="ligne"><span class="h">${h}</span><span class="t">${txt}</span>
+      <button class="rond" data-ouvrir="${l.id}" aria-label="Corriger">✏️</button>
+      <button class="rond x" data-suppr="${d ? d.idD + "|" + (d.idF || "") : l.id}" aria-label="Effacer">✕</button></div>${form}</li>`;
+  }).join("") || `<li class="vide">Rien depuis 24 h : touche Dodo ou une quantité de lait.</li>`}</ul></section>`;
+}
+
+function tableau() {
+  const c = stats(); if (!c || !c.some(x => x.nbj)) return `<section class="carte"><h2>📊 Statistiques</h2><p class="info">Elles apparaîtront après la première journée complète de suivi.</p></section>`;
+  const row = (nom, k, cl) => `<tr class="${cl || ""}"><th>${nom}</th>${c.map(x => `<td>${x.nbj ? x[k] : "–"}</td>`).join("")}</tr>`;
+  return `<section class="carte"><h2>📊 Statistiques <small>(par jour, jours complets)</small></h2><table>
+    <thead><tr><th></th>${c.map(x => `<th>${x.nom}</th>`).join("")}</tr></thead><tbody>
+    ${row("Lait", "ml", "fort")}${row("Biberons", "nb")}${row("Par biberon", "parBib")}${row("Sommeil", "som", "fort")}${row("· nuit", "nuit")}${row("· siestes", "sies")}${row("Nb siestes", "nbS")}${row("Jours", "nbj")}
+    </tbody></table></section>`;
+}
+
+function reglages(r) {
+  return `<section class="carte"><details><summary><b>⚙️ Réglages et sauvegarde</b></summary>
+    <form id="regl"><label>Prénom<input name="prenom" value="${esc(r.prenom || "")}" maxlength="30"></label>
+      <label>Date de naissance<input type="date" name="naissance" value="${esc(r.naissance || "")}" required></label>
+      <label>Coucher visé<input type="time" name="coucher" value="${esc(r.coucher)}"></label>
+      <label>Réveil du matin visé<input type="time" name="lever" value="${esc(r.lever)}"></label>
+      <button>Enregistrer</button></form>
+    <p class="info">Les données restent dans ce téléphone, dans ce navigateur. Fais une sauvegarde de temps en temps
+      (et avant de changer de téléphone) : elle se range dans Fichiers ou s'envoie par message.</p>
+    <div class="sauve"><button data-act="exporter">💾 Sauvegarder</button><label class="bouton" style="margin:0;text-align:center;color:var(--texte);font-size:1rem">📂 Restaurer<input type="file" id="fichier" accept="application/json,.json" hidden></label></div>
+    <p class="info">Sur iPhone : dans Safari, bouton Partager puis « Sur l'écran d'accueil » pour l'avoir comme une appli.
+      Repères courants pour l'âge, pas un avis médical : en cas de doute, pédiatre.</p>
+    <button class="danger" data-act="vider" style="width:100%;margin-top:8px">Tout effacer</button>
+  </details></section>`;
+}
+
+function accueil() {
+  return `<section class="carte accueil"><h1 style="justify-content:center">🍼 Suivi bébé</h1>
+    <p class="info">Biberons et sommeil, prochain dodo et prochain biberon, plan des siestes, statistiques.
+      Tout reste dans ce téléphone : rien n'est envoyé nulle part.</p>
+    <form id="regl" style="text-align:left"><label>Prénom (facultatif)<input name="prenom" maxlength="30"></label>
+      <label>Date de naissance<input type="date" name="naissance" required></label>
+      <label>Coucher visé<input type="time" name="coucher" value="20:15"></label>
+      <label>Réveil du matin visé<input type="time" name="lever" value="07:00"></label>
+      <button class="gros">Commencer</button></form>
+    <p class="info">Tu as une sauvegarde ? <label class="bouton" style="display:inline-block;margin:6px 0;color:var(--texte)">📂 Restaurer<input type="file" id="fichier" accept="application/json,.json" hidden></label></p>
+  </section>`;
+}
+
+// ---------- Chronos (chaque seconde, sans tout redessiner) ----------
+function tic() {
+  const now = Date.now();
+  document.querySelectorAll("[data-chrono]").forEach(el => {
+    const s = Math.max(0, (now - Number(el.dataset.chrono)) / 1000), hh = Math.floor(s / 3600), mm = Math.floor(s % 3600 / 60);
+    el.textContent = hh ? hh + " h " + String(mm).padStart(2, "0") : mm + " min " + String(Math.floor(s % 60)).padStart(2, "0") + " s";
+  });
+  document.querySelectorAll("[data-reste]").forEach(el => {
+    const ms = Number(el.dataset.reste) - now;
+    el.textContent = ms >= 0 ? "dans " + duree(ms / MIN) : "dépassé de " + duree(ms / MIN);
+  });
+}
+setInterval(tic, 1000);
+setInterval(() => { if (!document.querySelector("form.edit, input:focus")) dessiner(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !stockageKO) { D = charger(); dessiner(); } });
+
+// ---------- Actions ----------
+function quand() { const q = document.getElementById("quand"); const t = q && q.value ? new Date(q.value).getTime() : Date.now();
+  return t > Date.now() + MIN ? Date.now() : t; }
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("button, [data-act]"); if (!b) return;
+  if (b.dataset.ml) {
+    let ml = b.dataset.ml;
+    if (ml === "autre") { ml = prompt("Quantité en ml ?"); if (ml === null) return; }
+    ml = parseInt(ml, 10); if (!(ml > 0 && ml < 500)) { alert("Quantité entre 1 et 499 ml."); return; }
+    ajouter("biberon", quand(), ml);
+  } else if (b.dataset.act === "dodo") {
+    const { ouvert } = sessions(), t = quand();
+    if (ouvert) { if (t - ouvert.debut >= MIN) ajouter("reveil", t); } else ajouter("dodo", t);
+  } else if (b.dataset.ouvrir) {
+    const id = Number(b.dataset.ouvrir); edition = edition === id ? null : id; dessiner();
+  } else if (b.dataset.suppr) {
+    if (!confirm("Effacer cette ligne ?")) return;
+    const ids = b.dataset.suppr.split("|").filter(Boolean).map(Number);
+    D.evts = D.evts.filter(e => !ids.includes(e.id)); sauver(); dessiner();
+  } else if (b.dataset.act === "exporter") {
+    const nom = "suivi-bebe-" + new Date().toISOString().slice(0, 10) + ".json";
+    const f = new File([JSON.stringify(D)], nom, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f] }).catch(() => {});
+    else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = nom; a.click(); }
+  } else if (b.dataset.act === "vider") {
+    if (confirm("Tout effacer dans ce téléphone ? (fais une sauvegarde avant)") && confirm("Sûr ? Ça ne se rattrape pas.")) { D = { reglages: null, evts: [] }; sauver(); dessiner(); }
+  }
+});
+document.addEventListener("submit", ev => {
+  ev.preventDefault(); const f = ev.target, v = n => f.elements[n] && f.elements[n].value;
+  if (f.id === "regl") {
+    D.reglages = { prenom: v("prenom").trim(), naissance: v("naissance"), coucher: v("coucher") || "20:15", lever: v("lever") || "07:00" };
+    sauver(); dessiner(); return;
+  }
+  const a = new Date(v("a")).getTime(); if (isNaN(a) || a > Date.now() + MIN) { alert("Heure invalide."); return; }
+  if (f.dataset.editDodo) {
+    const [idD, idF] = f.dataset.editDodo.split("|").map(Number), b = v("b") ? new Date(v("b")).getTime() : null;
+    if (b !== null && (isNaN(b) || b <= a || b > Date.now() + MIN)) { alert("Le réveil doit être après l'endormissement."); return; }
+    D.evts.forEach(e => { if (e.id === idD) e.t = a; if (idF && e.id === idF && b) e.t = b; });
+  } else {
+    const id = Number(f.dataset.edit), ml = parseInt(v("ml"), 10);
+    D.evts.forEach(e => { if (e.id === id) { e.t = a; if (e.type === "biberon" && ml > 0 && ml < 500) e.ml = ml; } });
+  }
+  D.evts.sort((x, y) => x.t - y.t); edition = null; sauver(); dessiner();
+});
+document.addEventListener("change", ev => {
+  if (ev.target.id !== "fichier" || !ev.target.files[0]) return;
+  ev.target.files[0].text().then(txt => {
+    const d = JSON.parse(txt);
+    if (!d || !Array.isArray(d.evts) || !d.evts.every(e => typeof e.t === "number" && ["biberon", "dodo", "reveil"].includes(e.type))) throw 0;
+    if (D.evts.length && !confirm("Remplacer les données de ce téléphone par la sauvegarde ?")) return;
+    D = { reglages: d.reglages || null, evts: d.evts.sort((a, b) => a.t - b.t) }; sauver(); dessiner();
+  }).catch(() => alert("Ce fichier n'est pas une sauvegarde du suivi bébé."));
+});
+window.__bebe = { plan, prevision, frise, stats, sessions, get D() { return D; }, set D(x) { D = x; } }; // pour les vérifications
+dessiner();
+</script>
+</body>
+</html>

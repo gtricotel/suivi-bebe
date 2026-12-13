@@ -238,7 +238,7 @@ function prevision() {
       const pl = plan(now); P.plan = pl;
       const s = pl.etapes.find(e => !e.fait && !e.enCours && e.quoi !== "lever");
       let note = pl.note;
-      if (s.courte) note = (note ? note + " " : "") + "Petite sieste : réveille-la vers " + hm(s.fin) + " pour un coucher vers " + hm(pl.coucher) + ".";
+      if (s.courte) note = (note ? note + " " : "") + "Petite sieste : réveille-" + (D.reglages.sexe === "g" ? "le" : "la") + " vers " + hm(s.fin) + " pour un coucher vers " + hm(pl.coucher) + ".";
       P.sommeil = { titre: s.quoi === "coucher" ? "Coucher de nuit" : "Prochaine sieste", cible: s.debut, eveil: reveil, note };
     }
   }
@@ -441,7 +441,7 @@ function sante() {
       <button data-act="med-stop" data-id="${m.id}" style="width:100%;margin-top:6px;font-size:.85rem">Arrêter ce traitement</button></div>`; };
   return `<section class="carte sante" id="sante"><h2>🩺 Santé</h2>
     ${avenir.length ? `<p>📅 Prochain rendez-vous : <b>${new Date(avenir[0].t).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${hm(avenir[0].t)}</b> · ${esc(avenir[0].quoi)}</p>` : ""}
-    ${retards.length ? `<p class="retard">💉 ${retards.length} vaccin${retards.length > 1 ? "s" : ""} prévu${retards.length > 1 ? "s" : ""} non noté${retards.length > 1 ? "s" : ""} (voir ci-dessous)</p>` : ""}
+    ${retards.length ? `<p class="retard">💉 ${retards.length} vaccin${retards.length > 1 ? "s" : ""} prévu${retards.length > 1 ? "s" : ""} pas encore noté${retards.length > 1 ? "s" : ""} : ouvre « Vaccins » pour reporter les dates du carnet.</p>` : ""}
     ${actifs.map(carteMed).join("")}
     <details><summary>💊 Médicaments ${actifs.length ? `(${actifs.length} en cours)` : ""}</summary>
       <form id="med" class="croiss-form"><label class="plein">Nom<input name="nom" required maxlength="40" placeholder="Doliprane, vitamine D…"></label>
@@ -459,7 +459,7 @@ function sante() {
       ${avenir.concat(passes).map(r => `<div class="sante-l"><span class="t"><b>${dateFr(isoLocal(r.t).slice(0, 10))} à ${hm(r.t)}</b><small>${esc(r.quoi)}${r.t < now - 2 * H ? " · passé" : ""}</small></span>
         <button class="rond x" data-act="rdv-suppr" data-id="${r.id}" aria-label="Effacer ce rendez-vous">✕</button></div>`).join("")}
     </details>
-    <details${retards.length ? " open" : ""}><summary>💉 Vaccins (${faits}/${vac.length} notés)</summary>
+    <details><summary>💉 Vaccins (${faits}/${vac.length} notés)</summary>
       <p class="info">Calendrier français du nourrisson : à vérifier avec le carnet de santé et le médecin. Mets la date du carnet quand c'est fait.</p>
       ${vac.map(v => `<div class="sante-l vac"><span class="t">${esc(v.nom)}<small class="${v.fait ? "ok" : v.retard ? "retard" : ""}">${v.fait ? "✓ fait le " + dateFr(v.fait) : (v.retard ? "prévu vers le " : "vers le ") + dateFr(isoLocal(v.prevue.getTime()).slice(0, 10)) + " (" + v.mois + " mois)"}</small></span>
         <input type="date" data-vaccin="${v.cle}" value="${v.fait}" max="${isoLocal(now).slice(0, 10)}" aria-label="Date de la vaccination">
@@ -503,6 +503,7 @@ function dessiner() {
       ${P.reveilMax ? `<p class="note">⏰ Réveille-${D.reglages.sexe === "g" ? "le" : "la"} au plus tard vers <b>${hm(P.reveilMax)}</b> pour un coucher vers ${hm(P.coucherVise)}.</p>` : ""}`
     : P.sommeil ? `<p class="prev-gros">${P.sommeil.titre} vers <b>${hm(P.sommeil.cible)}</b></p>
       <p class="info"><b data-reste="${P.sommeil.cible}"></b> · fenêtre ${duree((P.sommeil.cible - P.sommeil.eveil) / MIN)}</p>
+      ${now - P.sommeil.eveil > 8 * H ? `<p class="note">⚠️ Aucun dodo noté depuis ${duree((now - P.sommeil.eveil) / MIN)} : un oubli ? Ouvre « Noter à une autre heure » puis touche Dodo.</p>` : ""}
       ${P.sommeil.note ? `<p class="note">${esc(P.sommeil.note)}</p>` : ""}` : `<p class="info">${P.msg}</p>`}
     ${P.plan && (!P.dort || P.reveilMax) ? `<ol class="plan">${P.plan.etapes.map((e, i) => `<li class="${e.fait ? "fait" : ""}${e.enCours ? " encours" : ""}">
       <span class="h">${hm(e.debut)}${e.fin ? " → " + hm(e.fin) : ""}</span>

@@ -17,7 +17,7 @@
           --nuit: #6366f1; --sieste: #a5b4fc; --vert: #4ade80; --orange: #fb923c; --rouge: #f87171; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
-         padding: max(12px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom)); -webkit-tap-highlight-color: transparent; }
+         padding: max(12px, env(safe-area-inset-top)) 12px calc(84px + env(safe-area-inset-bottom)); -webkit-tap-highlight-color: transparent; }
   main { max-width: 760px; margin: 0 auto; }
   h1 { font-size: 1.4rem; margin: 4px 0 12px; display: flex; align-items: baseline; gap: 8px; }
   h1 small { font-size: .9rem; color: var(--doux); font-weight: 400; }
@@ -111,6 +111,18 @@
   .med { background: #0d1117; border: 1px solid var(--bord); border-radius: 14px; padding: 10px; margin: 8px 0; }
   .med .boutons2 { margin: 8px 0 0; }
   .boutons2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+  /* Onglets en bas de l'écran, couches et tétées, partage entre parents */
+  .onglets { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+             background: #0d1117; border-top: 1px solid var(--bord); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); }
+  .onglets button { position: relative; background: none; border: 0; border-radius: 12px; padding: 5px 0; font-size: .68rem; color: var(--doux); white-space: nowrap; overflow: hidden; }
+  .onglets button span { display: block; font-size: 1.35rem; line-height: 1.25; }
+  .onglets .actif { color: var(--rose); background: var(--carte); }
+  .pastille { position: absolute; top: 4px; left: calc(50% + 8px); width: 10px; height: 10px; border-radius: 50%; background: var(--orange); }
+  .petits { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .petits button { padding: 10px 2px; font-size: .85rem; white-space: nowrap; overflow: hidden; }
+  .petits .sein { background: #1e3a2f; border-color: #2f6b4f; } .petits .sein.encours { background: var(--vert); color: #0d1117; font-weight: 700; }
+  .partage ol { margin: 6px 0; padding-left: 20px; font-size: .9rem; } .partage li { margin: 4px 0; }
+  .ics { display: inline-block; font-size: .8rem; color: var(--sieste); margin-top: 2px; }
   @media print {
     body { background: #fff; color: #000; padding: 0; } .carte { background: #fff; border: 0; padding: 0; }
     .pas-imprimer { display: none !important; } .info, small, thead th, tbody th { color: #444 !important; }
@@ -288,7 +300,9 @@ function stats() { // jours complets seulement : pas aujourd'hui, et à partir d
     cols.push({ nom, nbj, ml: Math.round(ml / nbj) + " ml", nb: (bibs.length / nbj).toFixed(1).replace(".", ","),
       parBib: bibs.length ? Math.round(ml / bibs.length) + " ml" : "–", som: duree(tot(() => true) / nbj),
       nuit: duree(tot(s => estNuit(s.debut)) / nbj), sies: duree(tot(s => !estNuit(s.debut)) / nbj),
-      nbS: (ds.filter(s => !estNuit(s.debut)).length / nbj).toFixed(1).replace(".", ",") });
+      nbS: (ds.filter(s => !estNuit(s.debut)).length / nbj).toFixed(1).replace(".", ","),
+      couches: (D.evts.filter(e => e.type === "couche" && e.t >= de && e.t < auj).length / nbj).toFixed(1).replace(".", ","),
+      tet: (D.evts.filter(e => e.type === "tetee" && e.t >= de && e.t < auj).length / nbj).toFixed(1).replace(".", ",") });
   }
   return cols;
 }
@@ -372,14 +386,14 @@ function croissance() {
 function resume() { // page à montrer ou imprimer chez le pédiatre
   const r = D.reglages, a = age(), lignes = lignesMesures(), { finis } = sessions(), auj = minuit(Date.now());
   const derniere = q => lignes.filter(l => l[q]).pop();
-  const jours = [];
+  const jours = [], aC = D.evts.some(e => e.type === "couche"), aT = D.evts.some(e => e.type === "tetee");
   for (let k = 1; k <= 7; k++) {
     const de = auj - k * J, a_ = de + J, bibs = D.evts.filter(e => e.type === "biberon" && e.t >= de && e.t < a_);
     const ds = finis.filter(s => s.debut >= de && s.debut < a_ && s.min <= OUBLI / MIN), nuit = ds.filter(s => estNuit(s.debut)), sies = ds.filter(s => !estNuit(s.debut));
     const tot = l => l.reduce((s, x) => s + x.min, 0);
     jours.push(`<tr><td>${JOURS[new Date(de).getDay()]}. ${new Date(de).getDate()}/${String(new Date(de).getMonth() + 1).padStart(2, "0")}</td>
       <td>${bibs.length ? bibs.reduce((s, e) => s + (e.ml || 0), 0) + " ml" : "–"}</td><td>${bibs.length || "–"}</td>
-      <td>${nuit.length ? duree(tot(nuit)) : "–"}</td><td>${sies.length ? sies.length + " · " + duree(tot(sies)) : "–"}</td></tr>`);
+      <td>${nuit.length ? duree(tot(nuit)) : "–"}</td><td>${sies.length ? sies.length + " · " + duree(tot(sies)) : "–"}</td>${aC ? `<td>${(cs => cs.length ? cs.length + (cs.some(e => e.c !== "pipi") ? ` <small>${cs.filter(e => e.c !== "pipi").length} caca</small>` : "") : "–")(D.evts.filter(e => e.type === "couche" && e.t >= de && e.t < a_))}</td>` : ""}${aT ? `<td>${D.evts.filter(e => e.type === "tetee" && e.t >= de && e.t < a_).length || "–"}</td>` : ""}</tr>`);
   }
   const s7 = (stats() || [])[0];
   return `<section class="carte">
@@ -393,7 +407,7 @@ function resume() { // page à montrer ou imprimer chez le pédiatre
     ${(() => { const v = listeVaccins().filter(x => x.fait); return v.length ? `<table class="res"><tbody>${v.map(x => `<tr><td>${dateFr(x.fait)}</td><td>${esc(x.nom)}</td></tr>`).join("")}</tbody></table>` : `<p class="info">Aucun vaccin noté dans l'appli.</p>`; })()}
     ${(() => { const ms = S().meds.filter(m => medActif(m) || m.prises.some(t => t >= Date.now() - 7 * J)); return ms.length ? `<h2 style="margin-top:14px">💊 Médicaments (en cours ou 7 derniers jours)</h2><table class="res"><tbody>${ms.map(m => { const p = m.prises.filter(t => t >= Date.now() - 7 * J); return `<tr><td>${esc(m.nom)}${m.dose ? " · " + esc(m.dose) : ""}<small>toutes les ${virg(m.interv)} h au moins${m.fin ? ", jusqu'au " + dateFr(m.fin) : ""}</small></td><td>${p.length} prise${p.length > 1 ? "s" : ""} en 7 j${p.length ? `<small>dernière ${dateCourte(p[p.length - 1])} à ${hm(p[p.length - 1])}</small>` : ""}</td></tr>`; }).join("")}</tbody></table>` : ""; })()}
     <h2 style="margin-top:14px">📅 Les 7 derniers jours</h2>
-    <table class="res"><thead><tr><th>Jour</th><th>Lait</th><th>Bib.</th><th>Nuit</th><th>Siestes</th></tr></thead><tbody>${jours.join("")}</tbody></table>
+    <table class="res"><thead><tr><th>Jour</th><th>Lait</th><th>Bib.</th><th>Nuit</th><th>Siestes</th>${aC ? "<th>Couches</th>" : ""}${aT ? "<th>Tétées</th>" : ""}</tr></thead><tbody>${jours.join("")}</tbody></table>
     <h2 style="margin-top:14px">📊 Moyennes sur 7 jours</h2>
     ${s7 && s7.nbj ? `<p>🍼 <b>${s7.ml}</b> par jour, ${s7.nb} biberons de ${s7.parBib} en moyenne.<br>😴 <b>${s7.som}</b> de sommeil par jour : nuit ${s7.nuit}, siestes ${s7.sies} (${s7.nbS} par jour).</p>
       <p class="info">Sur ${s7.nbj} jour${s7.nbj > 1 ? "s" : ""} complet${s7.nbj > 1 ? "s" : ""}. Un oubli de noter fait baisser les chiffres.</p>` : `<p class="info">Pas encore de journée complète.</p>`}
@@ -440,7 +454,7 @@ function sante() {
       <div class="boutons2"><button data-act="med-donne" data-id="${m.id}">✓ Donné ${i.possible ? "" : "quand même"}</button>${i.der ? `<button data-act="med-annule" data-id="${m.id}">↩ Annuler ${hm(i.der)}</button>` : `<span></span>`}</div>
       <button data-act="med-stop" data-id="${m.id}" style="width:100%;margin-top:6px;font-size:.85rem">Arrêter ce traitement</button></div>`; };
   return `<section class="carte sante" id="sante"><h2>🩺 Santé</h2>
-    ${avenir.length ? `<p>📅 Prochain rendez-vous : <b>${new Date(avenir[0].t).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${hm(avenir[0].t)}</b> · ${esc(avenir[0].quoi)}</p>` : ""}
+    ${avenir.length ? `<p>📅 Prochain rendez-vous : <b>${new Date(avenir[0].t).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${hm(avenir[0].t)}</b> · ${esc(avenir[0].quoi)}${avenir[0].t >= now ? "<br>" + lienCalendrier(avenir[0]) : ""}</p>` : ""}
     ${retards.length ? `<p class="retard">💉 ${retards.length} vaccin${retards.length > 1 ? "s" : ""} prévu${retards.length > 1 ? "s" : ""} pas encore noté${retards.length > 1 ? "s" : ""} : ouvre « Vaccins » pour reporter les dates du carnet.</p>` : ""}
     ${actifs.map(carteMed).join("")}
     <details><summary>💊 Médicaments ${actifs.length ? `(${actifs.length} en cours)` : ""}</summary>
@@ -456,7 +470,7 @@ function sante() {
       <form id="rdv" class="croiss-form"><label>Date<input type="date" name="d" required></label><label>Heure<input type="time" name="h" required></label>
         <label class="plein">Pour<input name="quoi" maxlength="60" placeholder="Pédiatre, visite du 9e mois…" required></label>
         <button class="plein">Ajouter le rendez-vous</button></form>
-      ${avenir.concat(passes).map(r => `<div class="sante-l"><span class="t"><b>${dateFr(isoLocal(r.t).slice(0, 10))} à ${hm(r.t)}</b><small>${esc(r.quoi)}${r.t < now - 2 * H ? " · passé" : ""}</small></span>
+      ${avenir.concat(passes).map(r => `<div class="sante-l"><span class="t"><b>${dateFr(isoLocal(r.t).slice(0, 10))} à ${hm(r.t)}</b><small>${esc(r.quoi)}${r.t < now - 2 * H ? " · passé" : ""}</small>${r.t >= now ? lienCalendrier(r) : ""}</span>
         <button class="rond x" data-act="rdv-suppr" data-id="${r.id}" aria-label="Effacer ce rendez-vous">✕</button></div>`).join("")}
     </details>
     <details><summary>💉 Vaccins (${faits}/${vac.length} notés)</summary>
@@ -481,8 +495,20 @@ function dessiner() {
   const P = prevision(), a = age(), fr = frise(7), now = Date.now(), r = D.reglages;
   const vol = []; for (let v = Math.max(30, P.p.vmin - 60); v <= P.p.vmax + 30 && vol.length < 7; v += 30) vol.push(v);
   const dernier = D.evts.filter(e => e.type === "biberon").pop();
-  let h = (stockageKO ? `<p class="carte note">⚠️ Ce navigateur ne garde pas les données (navigation privée ?) : ouvre la page dans Safari normal.</p>` : "") + `<h1>👶 ${esc(r.prenom || "Bébé")} <small>${esc(a.texte)}</small></h1>
-  <div class="resume">
+  let h = (stockageKO ? `<p class="carte note">⚠️ Ce navigateur ne garde pas les données (navigation privée ?) : ouvre la page dans Safari normal.</p>` : "") + `<h1>👶 ${esc(r.prenom || "Bébé")} <small>${esc(a.texte)}</small></h1>`;
+  const nav = `<nav class="onglets pas-imprimer">${ONGLETS.map(([k, i, n]) => `<button data-onglet="${k}" class="${onglet === k ? "actif" : ""}"><span>${i}</span>${n}${k === "sante" && alerteSante() ? '<i class="pastille"></i>' : ""}</button>`).join("")}</nav>`;
+  if (onglet === "sante") { app.innerHTML = h + sante() + nav; tic(); return; }
+  if (onglet === "croiss") { app.innerHTML = h + croissance() + nav; return; }
+  if (onglet === "regl") { app.innerHTML = h + partage() + reglages(r) + nav; return; }
+  if (onglet === "stats") {
+    app.innerHTML = h + (fr.length ? `<section class="carte"><h2>📅 Les ${fr.length} derniers jours</h2>
+    <p class="info legende"><i style="background:var(--nuit)"></i>nuit <i style="background:var(--sieste)"></i>sieste <i style="background:var(--rose);width:3px"></i>biberon</p>
+    <div class="frise-l axe"><span class="j"></span><div class="barre"><b style="left:0">0 h</b><b style="left:25%">6 h</b><b style="left:50%">12 h</b><b style="left:75%">18 h</b></div><span class="tot"></span></div>
+    ${fr.map(j => `<div class="frise-l"><span class="j">${j.nom}</span><div class="barre">${j.blocs.map(b => `<i class="${b.nuit ? "n" : "s"}" style="left:${b.g}%;width:${b.l}%"></i>`).join("")}${j.bibs.map(g => `<i class="b" style="left:${g}%"></i>`).join("")}${j.maint !== null ? `<i class="m" style="left:${j.maint}%"></i>` : ""}</div><span class="tot"><b>${j.ml} ml</b><small>${j.sommeil}</small></span></div>`).join("")}
+  </section>` : "") + tableau() + `<button data-act="resume" style="width:100%">📄 Résumé pour le pédiatre</button>` + nav;
+    return;
+  }
+  h += `<div class="resume">
     <div class="case">${P.dort ? `<span>💤 Dort</span><b data-chrono="${P.depuis}"></b><small>depuis ${hm(P.depuis)}</small>`
       : P.sommeil ? `<span>☀️ ${D.reglages.sexe === "g" ? "Éveillé" : "Éveillée"}</span><b data-chrono="${P.sommeil.eveil}"></b><small>dodo vers ${hm(P.sommeil.cible)}</small>` : `<span>😴 Sommeil</span><b>–</b>`}</div>
     <div class="case"><span>🍼 Biberon</span>${dernier ? `<b data-chrono="${dernier.t}"></b><small>${hm(dernier.t)} · ${dernier.ml || "?"} ml</small>` : "<b>–</b>"}</div>
@@ -492,7 +518,9 @@ function dessiner() {
     <button class="gros ${P.dort ? "reveil" : "dodo"}" data-act="dodo">${P.dort ? "☀️ Réveil" : "😴 Dodo"}</button>
     <div>
       <div class="bibs">${vol.map(v => `<button data-ml="${v}">🍼 ${v}</button>`).join("")}<button data-ml="autre">Autre</button></div>
+      <div class="petits">${petitsBoutons()}</div>
       <details class="autre-heure"><summary>⏱ Noter à une autre heure</summary><input type="datetime-local" id="quand" value=""></details>
+      ${resumeCouches()}
     </div>
   </div>
   <div class="grille">
@@ -517,18 +545,85 @@ function dessiner() {
     <p class="info">Sur 24 h : <b>${P.lait.ml} ml</b> en ${P.lait.nb} biberon${P.lait.nb > 1 ? "s" : ""}. Repère à cet âge : ${P.p.vmin}–${P.p.vmax} ml par biberon, ${P.p.jmin}–${P.p.jmax} ml par jour.</p>
   </section>
   </div>
-  ${sante()}
-  ${journal()}
-  ${fr.length ? `<section class="carte"><h2>📅 Les ${fr.length} derniers jours</h2>
-    <p class="info legende"><i style="background:var(--nuit)"></i>nuit <i style="background:var(--sieste)"></i>sieste <i style="background:var(--rose);width:3px"></i>biberon</p>
-    <div class="frise-l axe"><span class="j"></span><div class="barre"><b style="left:0">0 h</b><b style="left:25%">6 h</b><b style="left:50%">12 h</b><b style="left:75%">18 h</b></div><span class="tot"></span></div>
-    ${fr.map(j => `<div class="frise-l"><span class="j">${j.nom}</span><div class="barre">${j.blocs.map(b => `<i class="${b.nuit ? "n" : "s"}" style="left:${b.g}%;width:${b.l}%"></i>`).join("")}${j.bibs.map(g => `<i class="b" style="left:${g}%"></i>`).join("")}${j.maint !== null ? `<i class="m" style="left:${j.maint}%"></i>` : ""}</div><span class="tot"><b>${j.ml} ml</b><small>${j.sommeil}</small></span></div>`).join("")}
-  </section>` : ""}
-  ${tableau()}
-  ${croissance()}
-  ${reglages(r)}`;
-  app.innerHTML = h;
+  ${journal()}`;
+  app.innerHTML = h + nav;
   tic();
+}
+
+// ---------- Onglets ----------
+const ONGLETS = [["auj", "🏠", "Aujourd'hui"], ["sante", "🩺", "Santé"], ["croiss", "📏", "Croissance"], ["stats", "📊", "Stats"], ["regl", "⚙️", "Réglages"]];
+let onglet = "auj";
+function alerteSante() { // pastille sur l'onglet : vaccin en retard, rendez-vous dans les 24 h, médicament en cours possible maintenant
+  const s = S(), now = Date.now();
+  return listeVaccins().some(v => v.retard) || s.rdv.some(r => r.t >= now && r.t <= now + J)
+    || s.meds.some(m => medActif(m) && m.prises.length && infoMed(m).possible);
+}
+
+// ---------- Couches et tétées (tétée : début au toucher, fin au 2e toucher ou en changeant de côté) ----------
+const COUCHES = { pipi: "💧 Pipi", caca: "💩 Caca", deux: "💧💩 Les deux" };
+const COTE = { g: "gauche", d: "droit" };
+const teteeEnCours = () => D.evts.find(e => e.type === "tetee" && !e.fin && Date.now() - e.t < 2 * H);
+function petitsBoutons() {
+  const tt = teteeEnCours();
+  return Object.keys(COUCHES).map(c => `<button data-couche="${c}">${c === "deux" ? "💧💩" : COUCHES[c]}</button>`).join("")
+    + ["g", "d"].map(c => `<button class="sein${tt && tt.cote === c ? " encours" : ""}" data-sein="${c}">${tt && tt.cote === c ? `⏹ <b data-chrono="${tt.t}"></b>` : "🤱 " + c.toUpperCase()}</button>`).join("");
+}
+const dureeTetee = e => e.fin ? (e.fin - e.t) / MIN : null;
+function resumeCouches() {
+  const now = Date.now(), m0 = minuit(now), cs = D.evts.filter(e => e.type === "couche" && e.t >= m0), ts = D.evts.filter(e => e.type === "tetee");
+  const tj = ts.filter(e => e.t >= m0), der = ts[ts.length - 1], tt = teteeEnCours();
+  const bouts = [];
+  if (cs.length) bouts.push(`${cs.length} couche${cs.length > 1 ? "s" : ""} (${cs.filter(e => e.c !== "pipi").length} caca)`);
+  if (tj.length) bouts.push(`${tj.length} tétée${tj.length > 1 ? "s" : ""}, ${duree(tj.reduce((s, e) => s + (dureeTetee(e) || 0), 0))}`);
+  const proch = tt ? `🤱 Tétée côté ${COTE[tt.cote]} en cours : touche ⏹ à la fin (ou l'autre côté pour changer).`
+    : der && now - der.t < 12 * H ? `🤱 Dernière tétée : ${COTE[der.cote]} à ${hm(der.t)} · prochain côté : <b>${der.cote === "g" ? "droit" : "gauche"}</b>` : "";
+  return bouts.length || proch ? `<p class="info">${bouts.length ? "Aujourd'hui : " + bouts.join(" · ") : ""}${bouts.length && proch ? "<br>" : ""}${proch}</p>` : "";
+}
+
+// ---------- Partage entre les parents (fichier envoyé par message, puis fusionné : rien ne passe par un serveur) ----------
+function partage() {
+  return `<section class="carte partage"><h2>👨‍👩‍👧 Partager entre parents</h2>
+    <p class="info">Chacun note sur son téléphone. Pour mettre les deux à jour :</p>
+    <ol><li>Sur un téléphone : <b>📤 Envoyer</b>, puis Messages ou WhatsApp vers l'autre parent.</li>
+      <li>Sur l'autre : enregistre le fichier reçu (dans Fichiers), puis <b>🔄 Fusionner</b> et choisis-le. On garde tout, sans doublon.</li>
+      <li>Puis dans l'autre sens, pour que les deux soient pareils.</li></ol>
+    <div class="sauve"><button data-act="exporter">📤 Envoyer</button><label class="bouton" style="margin:0;text-align:center;color:var(--texte);font-size:1rem">🔄 Fusionner<input type="file" id="fusion" accept="application/json,.json" hidden></label></div>
+    <p class="info">Les corrections et effacements passent aussi. Les réglages (prénom, horaires) restent ceux de chaque téléphone.</p>
+  </section>`;
+}
+const effacer = cle => { D.effaces = (D.effaces || []).concat([cle]); };
+function fusionner(d) { // union par identifiant ; la version modifiée en dernier gagne ; ce qui a été effacé d'un côté l'est des deux
+  const eff = new Set((D.effaces || []).concat(Array.isArray(d.effaces) ? d.effaces : []));
+  const union = (a, b, pre) => { const m = new Map();
+    for (const x of (a || []).concat(b || [])) { const k = String(x.id), y = m.get(k); if (!y || (x.m || 0) > (y.m || 0)) m.set(k, Object.assign({}, x)); }
+    return [...m.values()].filter(x => !eff.has(pre + x.id)); };
+  const avant = new Set(D.evts.concat(D.mesures || []).map(x => String(x.id)));
+  D.evts = union(D.evts, d.evts, "e:").sort((a, b) => a.t - b.t);
+  D.mesures = union(D.mesures, d.mesures, "m:");
+  const s = S(), t = Object.assign({ vaccins: {}, vperso: [], vcaches: [], rdv: [], meds: [] }, d.sante || {});
+  const prises = {}; for (const m of s.meds.concat(t.meds)) prises[m.id] = (prises[m.id] || []).concat(m.prises || []);
+  s.meds = union(s.meds, t.meds, "med:").map(m => Object.assign(m, { prises: [...new Set(prises[m.id])].filter(p => !eff.has("p:" + m.id + ":" + p)).sort((a, b) => a - b) }));
+  s.rdv = union(s.rdv, t.rdv, "r:");
+  s.vperso = union(s.vperso, t.vperso, "v:");
+  s.vaccins = Object.assign({}, t.vaccins, s.vaccins);
+  s.vcaches = [...new Set(s.vcaches.concat(t.vcaches))];
+  if (!D.reglages.sexe && d.reglages && d.reglages.sexe) D.reglages.sexe = d.reglages.sexe;
+  D.effaces = [...eff];
+  return D.evts.concat(D.mesures).filter(x => !avant.has(String(x.id))).length;
+}
+
+// ---------- Rendez-vous vers le calendrier du téléphone (fichier .ics, avec rappels la veille et 1 h avant) ----------
+function lienCalendrier(r) {
+  const p = n => String(n).padStart(2, "0"), f = t => { const d = new Date(t); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "T" + p(d.getHours()) + p(d.getMinutes()) + "00"; };
+  const txt = s => s.replace(/[\\;,]/g, c => "\\" + c).replace(/\n/g, " ");
+  const quoi = txt((D.reglages.prenom ? D.reglages.prenom + " : " : "Bébé : ") + r.quoi);
+  const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//suivi-bebe//FR", "BEGIN:VEVENT", "UID:" + r.id + "@suivi-bebe",
+    "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z", "DTSTART:" + f(r.t), "DTEND:" + f(r.t + 30 * MIN), "SUMMARY:" + quoi,
+    "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + quoi, "TRIGGER:-P1D", "END:VALARM",
+    "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + quoi, "TRIGGER:-PT1H", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  // iPhone : ouvrir le fichier montre « Ajouter au calendrier » ; ailleurs on le télécharge puis on l'ouvre
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return `<a class="ics" href="data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}" ${ios ? 'target="_blank"' : 'download="rendez-vous-' + r.id + '.ics"'}>📆 Ajouter à mon calendrier</a>`;
 }
 
 function couleur(ms) { return ms < 0 ? "rouge" : ms <= 20 * MIN ? "orange" : ""; }
@@ -544,11 +639,14 @@ function journal() {
     const d = l.dodo, ouv = edition === l.id;
     const h = d ? hm(d.debut) + " → " + (d.fin ? hm(d.fin) : "…") : hm(l.t);
     const txt = d ? `<b>${duree(((d.fin || now) - d.debut) / MIN)}</b><small>${d.fin ? (estNuit(d.debut) ? "nuit" : "sieste") : "en cours"} ${jourCourt(d.debut)}</small>`
-      : l.e.type === "biberon" ? `<b>🍼 ${l.e.ml || "?"} ml</b><small>${jourCourt(l.e.t)}</small>` : `<span class="danger">${l.e.type === "dodo" ? "Début de dodo sans réveil" : "Réveil sans début"}</span>`;
+      : l.e.type === "biberon" ? `<b>🍼 ${l.e.ml || "?"} ml</b><small>${jourCourt(l.e.t)}</small>`
+      : l.e.type === "couche" ? `<b>${COUCHES[l.e.c] || "Couche"}</b><small>${jourCourt(l.e.t)}</small>`
+      : l.e.type === "tetee" ? `<b>🤱 Sein ${COTE[l.e.cote] || ""}</b><small>${l.e.fin ? duree(dureeTetee(l.e)) : teteeEnCours() === l.e ? "en cours" : "durée non notée"} ${jourCourt(l.e.t)}</small>` : `<span class="danger">${l.e.type === "dodo" ? "Début de dodo sans réveil" : "Réveil sans début"}</span>`;
     const form = !ouv ? "" : d ? `<form class="edit" data-edit-dodo="${d.idD}|${d.idF || ""}"><label>${D.reglages.sexe === "g" ? "Endormi" : "Endormie"}<input type="datetime-local" name="a" value="${isoLocal(d.debut)}" required></label>
         ${d.fin ? `<label>${D.reglages.sexe === "g" ? "Réveillé" : "Réveillée"}<input type="datetime-local" name="b" value="${isoLocal(d.fin)}" required></label>` : "<span></span>"}<button class="plein">Enregistrer</button></form>`
       : `<form class="edit" data-edit="${l.id}"><label>Heure<input type="datetime-local" name="a" value="${isoLocal(l.e.t)}" required></label>
-        ${l.e.type === "biberon" ? `<label>Quantité (ml)<input name="ml" inputmode="numeric" value="${l.e.ml || ""}"></label>` : "<span></span>"}<button class="plein">Enregistrer</button></form>`;
+        ${l.e.type === "biberon" ? `<label>Quantité (ml)<input name="ml" inputmode="numeric" value="${l.e.ml || ""}"></label>`
+          : l.e.type === "tetee" ? `<label>Durée (min)<input name="dur" inputmode="numeric" value="${l.e.fin ? Math.round(dureeTetee(l.e)) : ""}"></label>` : "<span></span>"}<button class="plein">Enregistrer</button></form>`;
     return `<li><div class="ligne"><span class="h">${h}</span><span class="t">${txt}</span>
       <button class="rond" data-ouvrir="${l.id}" aria-label="Corriger">✏️</button>
       <button class="rond x" data-suppr="${d ? d.idD + "|" + (d.idF || "") : l.id}" aria-label="Effacer">✕</button></div>${form}</li>`;
@@ -560,12 +658,12 @@ function tableau() {
   const row = (nom, k, cl) => `<tr class="${cl || ""}"><th>${nom}</th>${c.map(x => `<td>${x.nbj ? x[k] : "–"}</td>`).join("")}</tr>`;
   return `<section class="carte"><h2>📊 Statistiques <small>(par jour, jours complets)</small></h2><table>
     <thead><tr><th></th>${c.map(x => `<th>${x.nom}</th>`).join("")}</tr></thead><tbody>
-    ${row("Lait", "ml", "fort")}${row("Biberons", "nb")}${row("Par biberon", "parBib")}${row("Sommeil", "som", "fort")}${row("· nuit", "nuit")}${row("· siestes", "sies")}${row("Nb siestes", "nbS")}${row("Jours", "nbj")}
+    ${row("Lait", "ml", "fort")}${row("Biberons", "nb")}${row("Par biberon", "parBib")}${row("Sommeil", "som", "fort")}${row("· nuit", "nuit")}${row("· siestes", "sies")}${row("Nb siestes", "nbS")}${D.evts.some(e => e.type === "couche") ? row("Couches", "couches") : ""}${D.evts.some(e => e.type === "tetee") ? row("Tétées", "tet") : ""}${row("Jours", "nbj")}
     </tbody></table></section>`;
 }
 
 function reglages(r) {
-  return `<section class="carte"><details><summary><b>⚙️ Réglages et sauvegarde</b></summary>
+  return `<section class="carte"><h2>⚙️ Réglages et sauvegarde</h2>
     <form id="regl"><label>Prénom<input name="prenom" value="${esc(r.prenom || "")}" maxlength="30"></label>
       <label>Date de naissance<input type="date" name="naissance" value="${esc(r.naissance || "")}" required></label>
       <label>Courbes de croissance<select name="sexe"><option value="">–</option><option value="f"${r.sexe === "f" ? " selected" : ""}>fille</option><option value="g"${r.sexe === "g" ? " selected" : ""}>garçon</option></select></label>
@@ -578,12 +676,12 @@ function reglages(r) {
     <p class="info">Sur iPhone : dans Safari, bouton Partager puis « Sur l'écran d'accueil » pour l'avoir comme une appli.
       Repères courants pour l'âge, pas un avis médical : en cas de doute, pédiatre.</p>
     <button class="danger" data-act="vider" style="width:100%;margin-top:8px">Tout effacer</button>
-  </details></section>`;
+  </section>`;
 }
 
 function accueil() {
   return `<section class="carte accueil"><h1 style="justify-content:center">🍼 Suivi bébé</h1>
-    <p class="info">Biberons et sommeil, prochain dodo et prochain biberon, plan des siestes, statistiques.
+    <p class="info">Biberons, tétées, couches et sommeil, prochain dodo et prochain biberon, plan des siestes, santé, croissance, statistiques.
       Tout reste dans ce téléphone : rien n'est envoyé nulle part.</p>
     <form id="regl" style="text-align:left"><label>Prénom (facultatif)<input name="prenom" maxlength="30"></label>
       <label>Date de naissance<input type="date" name="naissance" required></label>
@@ -621,6 +719,15 @@ document.addEventListener("click", ev => {
     if (ml === "autre") { ml = prompt("Quantité en ml ?"); if (ml === null) return; }
     ml = parseInt(ml, 10); if (!(ml > 0 && ml < 500)) { alert("Quantité entre 1 et 499 ml."); return; }
     ajouter("biberon", quand(), ml);
+  } else if (b.dataset.onglet) {
+    onglet = b.dataset.onglet; edition = null; dessiner(); window.scrollTo(0, 0);
+  } else if (b.dataset.couche) {
+    const id = Date.now() + Math.random(); D.evts.push({ id, type: "couche", t: quand(), c: b.dataset.couche }); D.evts.sort((x, y) => x.t - y.t); sauver(); dessiner();
+  } else if (b.dataset.sein) {
+    const tt = teteeEnCours(), t = quand();
+    if (tt) { tt.fin = Math.max(t, tt.t + MIN); tt.m = Date.now(); }
+    if (!tt || tt.cote !== b.dataset.sein) D.evts.push({ id: Date.now() + Math.random(), type: "tetee", t, cote: b.dataset.sein });
+    D.evts.sort((x, y) => x.t - y.t); sauver(); dessiner();
   } else if (b.dataset.act === "dodo") {
     const { ouvert } = sessions(), t = quand();
     if (ouvert) { if (t - ouvert.debut >= MIN) ajouter("reveil", t); } else ajouter("dodo", t);
@@ -629,7 +736,7 @@ document.addEventListener("click", ev => {
   } else if (b.dataset.suppr) {
     if (!confirm("Effacer cette ligne ?")) return;
     const ids = b.dataset.suppr.split("|").filter(Boolean).map(Number);
-    D.evts = D.evts.filter(e => !ids.includes(e.id)); sauver(); dessiner();
+    ids.forEach(id => effacer("e:" + id)); D.evts = D.evts.filter(e => !ids.includes(e.id)); sauver(); dessiner();
   } else if (b.dataset.act === "exporter") {
     const nom = "suivi-bebe-" + new Date().toISOString().slice(0, 10) + ".json";
     const f = new File([JSON.stringify(D)], nom, { type: "application/json" });
@@ -637,24 +744,24 @@ document.addEventListener("click", ev => {
     else { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = nom; a.click(); }
   } else if (b.dataset.supprMesure) {
     if (!confirm("Effacer cette mesure ?")) return;
-    D.mesures = (D.mesures || []).filter(m => m.id !== Number(b.dataset.supprMesure)); sauver(); dessiner();
+    effacer("m:" + b.dataset.supprMesure); D.mesures = (D.mesures || []).filter(m => m.id !== Number(b.dataset.supprMesure)); sauver(); dessiner();
   } else if (b.dataset.act === "resume" || b.dataset.act === "retour") {
     vueResume = b.dataset.act === "resume"; dessiner(); window.scrollTo(0, 0);
     if (!vueResume) { const c = document.getElementById("croissance"); if (c) c.scrollIntoView(); }
   } else if (b.dataset.act === "med-donne") {
     const m = S().meds.find(x => x.id === Number(b.dataset.id)); if (!m) return;
     if (!infoMed(m).possible && !confirm("L'intervalle minimum n'est pas écoulé. Noter quand même cette prise ?")) return;
-    m.prises.push(Date.now()); sauver(); dessiner();
+    m.prises.push(Date.now()); m.m = Date.now(); sauver(); dessiner();
   } else if (b.dataset.act === "med-annule") {
-    const m = S().meds.find(x => x.id === Number(b.dataset.id)); if (m && confirm("Annuler la dernière prise ?")) { m.prises.pop(); sauver(); dessiner(); }
+    const m = S().meds.find(x => x.id === Number(b.dataset.id)); if (m && confirm("Annuler la dernière prise ?")) { effacer("p:" + m.id + ":" + m.prises.pop()); m.m = Date.now(); sauver(); dessiner(); }
   } else if (b.dataset.act === "med-stop") {
     const m = S().meds.find(x => x.id === Number(b.dataset.id));
-    if (m && confirm("Arrêter « " + m.nom + " » ?")) { const hier = new Date(Date.now() - J); m.fin = isoLocal(hier.getTime()).slice(0, 10); sauver(); dessiner(); }
+    if (m && confirm("Arrêter « " + m.nom + " » ?")) { const hier = new Date(Date.now() - J); m.fin = isoLocal(hier.getTime()).slice(0, 10); m.m = Date.now(); sauver(); dessiner(); }
   } else if (b.dataset.act === "rdv-suppr") {
-    if (confirm("Effacer ce rendez-vous ?")) { S().rdv = S().rdv.filter(r => r.id !== Number(b.dataset.id)); sauver(); dessiner(); }
+    if (confirm("Effacer ce rendez-vous ?")) { effacer("r:" + b.dataset.id); S().rdv = S().rdv.filter(r => r.id !== Number(b.dataset.id)); sauver(); dessiner(); }
   } else if (b.dataset.act === "vaccin-retire") {
     const s = S(), cle = b.dataset.cle; if (!confirm("Retirer ce vaccin de la liste ?")) return;
-    if (cle[0] === "p") s.vperso = s.vperso.filter(v => "p" + v.id !== cle); else s.vcaches.push(cle);
+    if (cle[0] === "p") { effacer("v:" + cle.slice(1)); s.vperso = s.vperso.filter(v => "p" + v.id !== cle); } else s.vcaches.push(cle);
     delete s.vaccins[cle]; sauver(); dessiner();
   } else if (b.dataset.act === "vaccins-tous") {
     S().vcaches = []; sauver(); dessiner();
@@ -702,10 +809,11 @@ document.addEventListener("submit", ev => {
   if (f.dataset.editDodo) {
     const [idD, idF] = f.dataset.editDodo.split("|").map(Number), b = v("b") ? new Date(v("b")).getTime() : null;
     if (b !== null && (isNaN(b) || b <= a || b > Date.now() + MIN)) { alert("Le réveil doit être après l'endormissement."); return; }
-    D.evts.forEach(e => { if (e.id === idD) e.t = a; if (idF && e.id === idF && b) e.t = b; });
+    D.evts.forEach(e => { if (e.id === idD) { e.t = a; e.m = Date.now(); } if (idF && e.id === idF && b) { e.t = b; e.m = Date.now(); } });
   } else {
-    const id = Number(f.dataset.edit), ml = parseInt(v("ml"), 10);
-    D.evts.forEach(e => { if (e.id === id) { e.t = a; if (e.type === "biberon" && ml > 0 && ml < 500) e.ml = ml; } });
+    const id = Number(f.dataset.edit), ml = parseInt(v("ml"), 10), dur = parseInt(v("dur"), 10);
+    D.evts.forEach(e => { if (e.id === id) { e.t = a; e.m = Date.now(); if (e.type === "biberon" && ml > 0 && ml < 500) e.ml = ml;
+      if (e.type === "tetee" && dur > 0 && dur <= 120) e.fin = a + dur * MIN; } });
   }
   D.evts.sort((x, y) => x.t - y.t); edition = null; sauver(); dessiner();
 });
@@ -717,15 +825,18 @@ document.addEventListener("change", ev => { // date d'un vaccin : enregistrée d
   sauver(); ev.target.blur(); dessiner();
 });
 document.addEventListener("change", ev => {
-  if (ev.target.id !== "fichier" || !ev.target.files[0]) return;
-  ev.target.files[0].text().then(txt => {
+  const id = ev.target.id; if ((id !== "fichier" && id !== "fusion") || !ev.target.files[0]) return;
+  const fichier = ev.target.files[0]; ev.target.value = ""; // pour pouvoir rechoisir le même fichier
+  fichier.text().then(txt => {
     const d = JSON.parse(txt);
-    if (!d || !Array.isArray(d.evts) || !d.evts.every(e => typeof e.t === "number" && ["biberon", "dodo", "reveil"].includes(e.type))) throw 0;
+    if (!d || !Array.isArray(d.evts) || !d.evts.every(e => typeof e.t === "number" && ["biberon", "dodo", "reveil", "couche", "tetee"].includes(e.type))) throw 0;
+    if (id === "fusion") { const n = fusionner(d); sauver(); dessiner(); alert(n > 0 ? n + " ligne" + (n > 1 ? "s" : "") + " ajoutée" + (n > 1 ? "s" : "") + " depuis l'autre téléphone." : "Fusion faite : rien de nouveau à ajouter (les corrections et effacements sont pris en compte)."); return; }
     if (D.evts.length && !confirm("Remplacer les données de ce téléphone par la sauvegarde ?")) return;
-    D = { reglages: d.reglages || null, evts: d.evts.sort((a, b) => a.t - b.t), mesures: Array.isArray(d.mesures) ? d.mesures : [], sante: d.sante && typeof d.sante === "object" ? d.sante : undefined }; sauver(); dessiner();
+    D = { reglages: d.reglages || null, evts: d.evts.sort((a, b) => a.t - b.t), mesures: Array.isArray(d.mesures) ? d.mesures : [], sante: d.sante && typeof d.sante === "object" ? d.sante : undefined,
+      effaces: Array.isArray(d.effaces) ? d.effaces : [] }; sauver(); dessiner();
   }).catch(() => alert("Ce fichier n'est pas une sauvegarde du suivi bébé."));
 });
-window.__bebe = { listeVaccins, infoMed, S, plan, prevision, frise, stats, sessions, lms, omsZ, omsVal, position, lignesMesures, get D() { return D; }, set D(x) { D = x; } }; // pour les vérifications
+window.__bebe = { fusionner, lienCalendrier, alerteSante, listeVaccins, infoMed, S, plan, prevision, frise, stats, sessions, lms, omsZ, omsVal, position, lignesMesures, get D() { return D; }, set D(x) { D = x; } }; // pour les vérifications
 dessiner();
 </script>
 </body>

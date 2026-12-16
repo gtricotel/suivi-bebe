@@ -46,11 +46,9 @@
   .prev-gros { font-size: 1.3rem; margin: 2px 0; } .prev-gros b { color: var(--vert); }
   .prev.orange .prev-gros b { color: var(--orange); } .prev.rouge .prev-gros b { color: var(--rouge); }
   .note { font-size: .88rem; color: #fcd34d; margin: 6px 0; }
-  .plan { list-style: none; margin: 8px 0 0; padding: 0; }
-  .plan li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px solid var(--bord); }
-  .plan li:first-child { border-top: 0; }
-  .plan .h { min-width: 7.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .plan .fait { opacity: .6; } .plan .encours { color: var(--sieste); }
+  .dodo-main { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; margin-top: 4px; }
+  .dodo-main label { font-size: .8rem; color: var(--doux); display: grid; gap: 2px; }
+  .dodo-main input { width: 100%; min-width: 0; }
   .grille { display: grid; gap: 12px; }
   @media (min-width: 700px) { .grille { grid-template-columns: 1fr 1fr; } .actions { grid-template-columns: 1fr 2fr; align-items: start; } }
   .journal { list-style: none; margin: 0; padding: 0; }
@@ -515,7 +513,11 @@ function dessiner() {
     <div class="case"><span>📅 Auj.</span><b>${fr.length ? fr[0].ml : 0} ml</b><small>${fr.length ? fr[0].nb : 0} bib. · ${fr.length ? fr[0].sommeil : "–"}</small></div>
   </div>
   <div class="actions">
-    <button class="gros ${P.dort ? "reveil" : "dodo"}" data-act="dodo">${P.dort ? "☀️ Réveil" : "😴 Dodo"}</button>
+    <div><button class="gros ${P.dort ? "reveil" : "dodo"}" data-act="dodo" style="width:100%">${P.dort ? "☀️ Réveil" : "😴 Dodo"}</button>
+      <details class="autre-heure"${!P.dort && P.sommeil && now - P.sommeil.eveil > 8 * H ? " open" : ""}><summary>✏️ Dodo oublié ? L'ajouter à la main</summary>
+        <form id="dodo-main" class="dodo-main"><label>Endormi${D.reglages.sexe === "g" ? "" : "e"} à<input type="time" name="de" required></label>
+        <label>Réveillé${D.reglages.sexe === "g" ? "" : "e"} à<input type="time" name="a"></label><button>Ajouter</button></form>
+        <p class="info" style="margin:4px 0 0">Laisse « Réveillé${D.reglages.sexe === "g" ? "" : "e"} à » vide s'il dort encore.</p></details></div>
     <div>
       <div class="bibs">${vol.map(v => `<button data-ml="${v}">🍼 ${v}</button>`).join("")}<button data-ml="autre">Autre</button></div>
       <div class="petits">${petitsBoutons()}</div>
@@ -531,11 +533,8 @@ function dessiner() {
       ${P.reveilMax ? `<p class="note">⏰ Réveille-${D.reglages.sexe === "g" ? "le" : "la"} au plus tard vers <b>${hm(P.reveilMax)}</b> pour un coucher vers ${hm(P.coucherVise)}.</p>` : ""}`
     : P.sommeil ? `<p class="prev-gros">${P.sommeil.titre} vers <b>${hm(P.sommeil.cible)}</b></p>
       <p class="info"><b data-reste="${P.sommeil.cible}"></b> · fenêtre ${duree((P.sommeil.cible - P.sommeil.eveil) / MIN)}</p>
-      ${now - P.sommeil.eveil > 8 * H ? `<p class="note">⚠️ Aucun dodo noté depuis ${duree((now - P.sommeil.eveil) / MIN)} : un oubli ? Ouvre « Noter à une autre heure » puis touche Dodo.</p>` : ""}
+      ${now - P.sommeil.eveil > 8 * H ? `<p class="note">⚠️ Aucun dodo noté depuis ${duree((now - P.sommeil.eveil) / MIN)} : un oubli ? Ajoute-le avec « Dodo oublié ? » sous le bouton Dodo.</p>` : ""}
       ${P.sommeil.note ? `<p class="note">${esc(P.sommeil.note)}</p>` : ""}` : `<p class="info">${P.msg}</p>`}
-    ${P.plan && (!P.dort || P.reveilMax) ? `<ol class="plan">${P.plan.etapes.map((e, i) => `<li class="${e.fait ? "fait" : ""}${e.enCours ? " encours" : ""}">
-      <span class="h">${hm(e.debut)}${e.fin ? " → " + hm(e.fin) : ""}</span>
-      <span>${e.quoi === "lever" ? "☀️ Réveil" + (e.fait ? "" : " (visé)") : e.quoi === "coucher" ? "🌙 Coucher" : "Sieste " + i + (e.enCours ? " (en cours)" : e.courte ? " · petite" : "")}${e.fait ? " ✓" : ""}</span></li>`).join("")}</ol>` : ""}
   </section>
   <section class="carte prev ${P.bib ? (P.bib.nuitFaite ? "" : couleur(P.bib.cible - now)) : ""}" data-cible="${P.bib && !P.bib.nuitFaite ? P.bib.cible : ""}">
     <h2>🍼 Prochain biberon</h2>
@@ -706,7 +705,7 @@ function tic() {
   });
 }
 setInterval(tic, 1000);
-setInterval(() => { if (!document.querySelector("form.edit, input:focus")) dessiner(); }, 60000);
+setInterval(() => { if (!document.querySelector("form.edit, input:focus") && ![...document.querySelectorAll("#dodo-main input")].some(i => i.value)) dessiner(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !stockageKO) { D = charger(); dessiner(); } });
 
 // ---------- Actions ----------
@@ -777,6 +776,20 @@ document.addEventListener("submit", ev => {
     D.reglages = { prenom: v("prenom").trim(), naissance: v("naissance"), coucher: v("coucher") || "20:15", lever: v("lever") || "07:00",
       sexe: f.elements.sexe ? v("sexe") : (D.reglages && D.reglages.sexe) || "" };
     sauver(); dessiner(); return;
+  }
+  if (f.id === "dodo-main") {
+    const now = Date.now(), aT = hh => { const d = new Date(now); d.setHours(...hh.split(":").map(Number), 0, 0); return d.getTime(); };
+    let de = aT(v("de")), a = v("a") ? aT(v("a")) : null;
+    if (de > now) de -= J;          // heure plus tard que maintenant : c'était hier
+    if (a !== null && a <= de) a += J; // réveil après minuit
+    if (a !== null && a > now) { alert("Le réveil ne peut pas être dans le futur."); return; }
+    if (a !== null && a - de > OUBLI) { alert("Plus de 14 h de sommeil : vérifie les heures."); return; }
+    const { finis, ouvert } = sessions(), fin = a === null ? now : a;
+    if (ouvert && a === null) { alert("Un dodo est déjà en cours : touche Réveil, ou mets l'heure du réveil."); return; }
+    if (finis.some(x => de < x.fin && fin > x.debut) || (ouvert && fin > ouvert.debut)) { alert("Ces heures chevauchent un dodo déjà noté : corrige-le plutôt dans le journal."); return; }
+    D.evts.push({ id: now + Math.random(), type: "dodo", t: de });
+    if (a !== null) D.evts.push({ id: now + 1 + Math.random(), type: "reveil", t: a });
+    D.evts.sort((x, y) => x.t - y.t); sauver(); dessiner(); return;
   }
   if (f.id === "med") {
     const interv = parseFloat(String(v("interv")).replace(",", "."));
